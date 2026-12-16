@@ -212,9 +212,9 @@ public static class StaafToets
         return lo;
     }
 
-    public static double? AansluitingExcentrisch(Profiel p, int d, int n, double fu)
+    public static double? AansluitingExcentrisch(Profiel p, int d, int n, double fu, double gatSpeling = 1.0)
     {
-        double t = p.T, h = p.H, d0 = d + 1.0;
+        double t = p.T, h = p.H, d0 = d + gatSpeling;
         if (p.Vorm == "hoek")
         {
             double Anet = p.A - d0 * t;
@@ -243,9 +243,10 @@ public static class StaafToets
 
     // ------------------------------------------------------------------ toets
     /// <summary>Toetst profiel p op N [kN] (trek +) over lengte L [m]. nBouten/dBout: aansluiting van plaatprofielen.</summary>
+    /// <param name="gatSpeling">Hole clearance [mm], d0 = dBout + gatSpeling. The default 1.0 is the Python version; the design checks pass ConnectionSettings.HoleClearance.</param>
     /// <param name="extraExc">Extra joint eccentricity [mm] on top of the profile's own (robustness analysis of imperfect joints; 0 = none).</param>
     public static ToetsResultaat Toets(Profiel p, Materiaal mat, double N, double L, double beta = 1.0, Gat? gat = null, int nBouten = 2, int dBout = 4,
-                                       double extraExc = 0)
+                                       double extraExc = 0, double gatSpeling = 1.0)
     {
         double fy = mat.Fy, E = mat.E, A = p.A, i = p.I;
         bool trek = N > NNul;                      // nulstaaf (rekenruis +/- 1e-15) telt als druk: veilige kant (slankheid 180)
@@ -317,7 +318,7 @@ public static class StaafToets
             Nu = 0.9 * Anet * mat.Fu / GammaM2Net / 1000.0;
         }
         else if (trek && p.Project && (p.Vorm is "U" or "hoek" or "strip" or "2L" or "2U") && mat.Fu > 0)
-            Nu = AansluitingExcentrisch(p, dBout, nBouten, mat.Fu);
+            Nu = AansluitingExcentrisch(p, dBout, nBouten, mat.Fu, gatSpeling);
         double cap = trek ? (Nu is double nu ? Math.Min(Npl, nu) : Npl) : Nb;
         string maatg;
         if (trek)

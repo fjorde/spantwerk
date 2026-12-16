@@ -6,12 +6,13 @@ namespace VakwerkFBD.Core.Design;
 /// <summary>Bolted member-end connection settings (EN 1993-1-8 / EN 1999-1-1 style checks).</summary>
 public class ConnectionSettings
 {
-    /// <summary>Bolt diameter [mm] (M4 / M5 in the project).</summary>
-    public int BoltDiameter { get; set; } = 4;
-    /// <summary>Bolts per member end.</summary>
+    /// <summary>Bolt diameter [mm]. Default M5, the bolt of the project (M4 / M5 allowed).</summary>
+    public int BoltDiameter { get; set; } = 5;
+    /// <summary>Bolts per member end (most allowed). Default 2: the optimizer then uses 1 bolt per end where that is enough
+    /// (OptimizerSettings.SingleBoltIfPossible) and stores the choice in the model.</summary>
     public int BoltsPerEnd { get; set; } = 2;
     /// <summary>Bolt ultimate strength [N/mm2] (8.8 = 800, 10.9 = 1000).</summary>
-    public double BoltFub { get; set; } = 800;
+    public double BoltFub { get; set; } = 1000;
     /// <summary>Shear factor alpha_v (EN 1993-1-8 table 3.4 / EN 1993-1-3 table 8.4): 0.6 for classes 4.6, 5.6 and 8.8;
     /// 0.5 for 4.8, 5.8, 6.8 and 10.9. null = derived from BoltFub (1000 = 10.9 gives 0.5, otherwise 0.6).</summary>
     public double? BoltAlphaV { get; set; }
@@ -19,7 +20,8 @@ public class ConnectionSettings
     public double AlphaV => BoltAlphaV ?? (BoltFub >= 1000 ? 0.5 : 0.6);
     /// <summary>End distance e1 [mm] (from hole centre to member end).</summary>
     public double EndDistance { get; set; } = 10;
-    /// <summary>Hole clearance [mm]: hole diameter = d + clearance.</summary>
+    /// <summary>Hole clearance [mm]: hole diameter d0 = d + clearance (default 0.5: M5 in a 5.5 mm hole). Used for the bearing,
+    /// the edge distances, the net section in the member check and the bolt slip.</summary>
     public double HoleClearance { get; set; } = 0.5;
     /// <summary>false (default): the members are bolted directly onto each other - web members onto the chord, purlins and bracing
     /// onto the chord flange - without gusset plates or bent tabs. true: gusset plates at nodes with 3+ members and bent tabs.</summary>

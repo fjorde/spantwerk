@@ -148,7 +148,7 @@ public static class Robustness
                 var (p, mat) = prof[m];
                 double L = tb.Length(m), ns = zelf.TryGetValue(m, out var y) ? y : 0;
                 var chk = StaafToets.Toets(p, mat, Math.Sign(na), L, a.Beta, gat(mat), a.Connections.BoltsPerEnd, a.Connections.BoltDiameter,
-                                           r.JointEccentricity * rng.NextDouble());
+                                           r.JointEccentricity * rng.NextDouble(), a.Connections.HoleClearance);
                 double cap = chk.Cap;
                 string md = chk.Maatgevend;
                 if (a.CheckConnections && p.Project)

@@ -109,8 +109,8 @@ public static class StabilityCheck
             }
             int nb = Math.Max(1, s.Connections.BoltsPerEnd);
             var gat = StaafToets.GatStandaard(mat);
-            double u1 = StaafToets.Toets(p, mat, NEd, L, s.Beta, gat, nb, s.Connections.BoltDiameter).Util;
-            var cm = StaafToets.Toets(p, mat, NEd, L, beta ?? s.Beta, gat, nb, s.Connections.BoltDiameter);
+            double u1 = StaafToets.Toets(p, mat, NEd, L, s.Beta, gat, nb, s.Connections.BoltDiameter, gatSpeling: s.Connections.HoleClearance).Util;
+            var cm = StaafToets.Toets(p, mat, NEd, L, beta ?? s.Beta, gat, nb, s.Connections.BoltDiameter, gatSpeling: s.Connections.HoleClearance);
             double? u2 = null;
             double n2 = 0, m2 = 0;
             string gov = cm.Maatgevend;

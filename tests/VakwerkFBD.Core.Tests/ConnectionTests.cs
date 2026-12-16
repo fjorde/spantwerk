@@ -47,3 +47,33 @@ public class ConnectionTests
         Assert.Contains(c.Notes, n => n.Contains("end distance"));             // 9 mm < 1.2 * 9 mm
     }
 }
+
+public class M5DefaultTests
+{
+    [Fact]
+    public void The_default_bolt_is_the_project_bolt_M5_10_9_in_a_5_5_mm_hole()
+    {
+        var c = new ConnectionSettings();
+        Assert.Equal(5, c.BoltDiameter);
+        Assert.Equal(1000, c.BoltFub);
+        Assert.Equal(0.5, c.AlphaV);
+        Assert.Equal(0.5, c.HoleClearance);
+        // an M5 needs a flat face of 2 x 1.2 d0 = 13.2 mm; an angle leg gives H - t: 14 x 14 x 1 (13 mm) is too narrow, 15 x 15 x 1 fits
+        Assert.Equal(13.2, Manufacture.MinBoltFace(c), 6);
+        Assert.False(Manufacture.FaceOk(Profielen.Maak("hoek", 14, 14, 1, Optimizer.Steel), c));
+        Assert.True(Manufacture.FaceOk(Profielen.Maak("hoek", 15, 15, 1, Optimizer.Steel), c));
+    }
+
+    [Fact]
+    public void The_member_check_uses_the_hole_clearance_of_the_settings()
+    {
+        // tension in a 15 x 15 x 1.5 steel angle with 1 M5 bolt: the eccentric net section grows with a smaller hole
+        var p = Profielen.Maak("hoek", 15, 15, 1.5, Optimizer.Steel);
+        double? klein = StaafToets.AansluitingExcentrisch(p, 5, 1, Optimizer.Steel.Fu, 0.5);
+        double? groot = StaafToets.AansluitingExcentrisch(p, 5, 1, Optimizer.Steel.Fu, 1.0);
+        Assert.NotNull(klein);
+        Assert.True(klein > groot);
+        double e2 = (15 - 1.5) / 2;   // EN 1993-1-8 3.10.3, one bolt: 2 (e2 - d0/2) t fu / gM2
+        Assert.Equal(2 * (e2 - 0.5 * 5.5) * 1.5 * Optimizer.Steel.Fu / 1.25 / 1000, klein!.Value, 9);
+    }
+}
