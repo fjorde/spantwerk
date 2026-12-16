@@ -1,0 +1,291 @@
+{
+ "naam": "eisen_fout_Octatube",
+ "model": {
+  "app": "Vakwerk FBD Desktop",
+  "versie": "3.3.0",
+  "dim": 2,
+  "titel": "Octatube dak met overhang",
+  "eenheid": "kN",
+  "knopen": {
+   "B0": [
+    0.103,
+    0.76,
+    0.0
+   ],
+   "T0": [
+    0.103,
+    0.99,
+    0.0
+   ],
+   "B1": [
+    0.296,
+    0.76,
+    0.0
+   ],
+   "T1": [
+    0.296,
+    0.99,
+    0.0
+   ],
+   "B2": [
+    0.489,
+    0.76,
+    0.0
+   ],
+   "T2": [
+    0.489,
+    0.99,
+    0.0
+   ],
+   "B3": [
+    0.6819999999999999,
+    0.76,
+    0.0
+   ],
+   "T3": [
+    0.6819999999999999,
+    0.99,
+    0.0
+   ],
+   "B4": [
+    0.875,
+    0.76,
+    0.0
+   ],
+   "T4": [
+    0.875,
+    0.99,
+    0.0
+   ],
+   "B5": [
+    1.15,
+    0.76,
+    0.0
+   ],
+   "T5": [
+    1.15,
+    0.99,
+    0.0
+   ],
+   "V1": [
+    0.103,
+    0.0,
+    0.0
+   ],
+   "V3": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "V2": [
+    0.875,
+    0.0,
+    0.0
+   ],
+   "X1": [
+    0.3,
+    0.2,
+    0.0
+   ],
+   "X2": [
+    0.7,
+    0.2,
+    0.0
+   ]
+  },
+  "staven": [
+   [
+    "B0",
+    "B1"
+   ],
+   [
+    "T0",
+    "T1"
+   ],
+   [
+    "B1",
+    "B2"
+   ],
+   [
+    "T1",
+    "T2"
+   ],
+   [
+    "B2",
+    "B3"
+   ],
+   [
+    "T2",
+    "T3"
+   ],
+   [
+    "B3",
+    "B4"
+   ],
+   [
+    "T3",
+    "T4"
+   ],
+   [
+    "B4",
+    "B5"
+   ],
+   [
+    "T4",
+    "T5"
+   ],
+   [
+    "B0",
+    "T0"
+   ],
+   [
+    "B1",
+    "T1"
+   ],
+   [
+    "B2",
+    "T2"
+   ],
+   [
+    "B3",
+    "T3"
+   ],
+   [
+    "B4",
+    "T4"
+   ],
+   [
+    "B5",
+    "T5"
+   ],
+   [
+    "B0",
+    "T1"
+   ],
+   [
+    "T1",
+    "B2"
+   ],
+   [
+    "B2",
+    "T3"
+   ],
+   [
+    "T3",
+    "B4"
+   ],
+   [
+    "T4",
+    "B5"
+   ],
+   [
+    "V1",
+    "B0"
+   ],
+   [
+    "V3",
+    "B0"
+   ],
+   [
+    "V2",
+    "B4"
+   ],
+   [
+    "X1",
+    "X2"
+   ]
+  ],
+  "opleggingen": {
+   "V1": "scharnier",
+   "V2": "scharnier",
+   "V3": "scharnier"
+  },
+  "belastingen": {
+   "B5": [
+    0.0,
+    -0.6867000000000001,
+    0.0
+   ]
+  },
+  "profielen": {},
+  "projecteisen": {
+   "project": "Octatube",
+   "titel": "Octatube dak met overhang",
+   "opdracht": "Zo licht mogelijke dakconstructie (liefst 3D piramidevormen) die aan twee kanten op de grond steunt, met een overhang aan een kant waar 70 kg aan een karabijnhaak hangt. Vrije ruimtes 700 x 700 en 300 x 700 mm, maximaal 400 mm boven de vrije ruimte.",
+   "pallet": {
+    "breedte": 1.2,
+    "diepte": 0.8
+   },
+   "bouwruimte": {
+    "x0": 0.0,
+    "x1": 1.2,
+    "y_max": 1.1
+   },
+   "vrije_ruimtes": [
+    {
+     "naam": "vrije ruimte 700 x 700",
+     "x0": 0.15,
+     "x1": 0.85,
+     "y0": 0.0,
+     "y1": 0.7
+    },
+    {
+     "naam": "vrije ruimte 300 x 700",
+     "x0": 0.9,
+     "x1": 1.2,
+     "y0": 0.0,
+     "y1": 0.7
+    }
+   ],
+   "cirkels": [],
+   "grondplaten": [
+    {
+     "naam": "grondplaat met bouten (M10)",
+     "x0": 0.0,
+     "x1": 0.15
+    },
+    {
+     "naam": "grondplaat tussen de ruimtes",
+     "x0": 0.85,
+     "x1": 0.9
+    }
+   ],
+   "lastpunt": {
+    "soort": "haak",
+    "x": 1.15,
+    "dx": 0.05,
+    "y_min": 0.7,
+    "naam": "karabijnhaak aan de overhang"
+   },
+   "massa": 70.0,
+   "doorzak_max": 80.0,
+   "max_strook": 0.99,
+   "aannames": [
+    "Plaats van de vrije ruimtes en de tweede grondplaat: aangenomen uit figuur 7 (niet op schaal, de maten 250 + 700 + 300 passen niet samen op 1200 mm).",
+    "Lastpunt (karabijnhaak) 50 mm van het einde van de overhang, boven de ruimte van 300 mm."
+   ]
+  }
+ },
+ "eisen_controle": [
+  [
+   "Bouwruimte",
+   true
+  ],
+  [
+   "Vrije ruimte",
+   false
+  ],
+  [
+   "Opleggingen op de grondplaten",
+   true
+  ],
+  [
+   "Last op het lastpunt",
+   true
+  ],
+  [
+   "Strooklengte",
+   true
+  ]
+ ]
+}
