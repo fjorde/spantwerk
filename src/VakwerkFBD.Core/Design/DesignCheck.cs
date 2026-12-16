@@ -193,7 +193,7 @@ public static class DesignCheck
             }
             var mat = MaterialOf(p, fallback);
             var gat = StaafToets.GatStandaard(mat);
-            var chk = StaafToets.Toets(p, mat, N * sf, L, s.BetaFor(m), gat, s.Connections.BoltsPerEnd, s.Connections.BoltDiameter);
+            var chk = StaafToets.Toets(p, mat, N * sf, L, s.BetaFor(m), gat, s.Connections.BoltsPerEnd, s.Connections.BoltDiameter, gatSpeling: s.Connections.HoleClearance);
             ConnectionCheck? con = s.CheckConnections && p.Project ? Connections.EndCapacity(p, mat, s.Connections) : null;
             double uc = con is null ? 0 : Math.Abs(N) * sf / Math.Max(con.Capacity, 1e-9);
             double um = chk.Util;
@@ -207,7 +207,7 @@ public static class DesignCheck
             double lf = double.PositiveInfinity;
             if (Math.Abs(na) > 1e-12)
             {
-                var c1 = StaafToets.Toets(p, mat, Math.Sign(na), L, s.BetaFor(m), gat, s.Connections.BoltsPerEnd, s.Connections.BoltDiameter);
+                var c1 = StaafToets.Toets(p, mat, Math.Sign(na), L, s.BetaFor(m), gat, s.Connections.BoltsPerEnd, s.Connections.BoltDiameter, gatSpeling: s.Connections.HoleClearance);
                 double cap = c1.Cap;
                 if (con is not null) cap = Math.Min(cap, con.Capacity);
                 if (spCap is not null) cap = Math.Min(cap, spCap.Value.cap);

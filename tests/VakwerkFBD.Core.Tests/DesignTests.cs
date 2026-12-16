@@ -33,14 +33,14 @@ public class DesignTests
     [Fact]
     public void Stabilize_strengthens_a_design_until_it_passes_bending_and_stability()
     {
-        var a = new AnalysisSettings { SafetyFactor = 1.5 };
+        var a = M4.A(1.5);
         var o = new OptimizerSettings();
         var e = Requirements.Default("KUBO");
         var r = Optimizer.Run(DesignGenerator.Layouts(e, 1, a.Connections).First(l => l.Description.StartsWith("walls 150 + 150, bottom 749") && l.Description.EndsWith("(3 panels)")).Model,
                               Optimizer.Steel, a, o);
         Assert.True(r.Valid);
         // a heavier load than it was sized for: the check fails at first and stiffer profiles must fix it
-        var zwaar = new AnalysisSettings { SafetyFactor = 2.0 };
+        var zwaar = M4.A(2.0);
         var voor = StabilityCheck.Run(r.Model, Optimizer.Steel, zwaar, JointType.SemiRigid);
         Assert.False(voor.Ok);
         var (nieuw, st, n) = Optimizer.Stabilize(r, Optimizer.Steel, zwaar, o, JointType.SemiRigid);
@@ -116,7 +116,7 @@ public class DesignTests
     [Fact]
     public void Optimizer_finds_a_valid_light_design_for_KUBO()
     {
-        var a = new AnalysisSettings { SafetyFactor = 1.5 };
+        var a = M4.A(1.5);
         // the old template (tube hung under the truss) has 60 mm verticals: too short for two M4 bolts at each end
         Assert.NotEmpty(Manufacture.TooShort(Templates.Project(KuboTubeBelow()), a.Connections));
         var t = DesignGenerator.Layouts(Requirements.Default("KUBO"), 1, a.Connections)[0].Model;
@@ -378,7 +378,7 @@ public class ManufactureTests
     [Fact]
     public void Bolt_face_and_member_length_rules()
     {
-        var c = new ConnectionSettings();                        // M4, 2 bolts per end
+        var c = M4.C();                        // M4 8.8, 2 bolts per end
         Assert.Equal(10.8, Manufacture.MinBoltFace(c), 6);       // 2 x 1.2 d0, d0 = 4.5
         Assert.False(Manufacture.FaceOk(Profielen.Maak("hoek", 10, 10, 1, Optimizer.Steel), c));
         Assert.True(Manufacture.FaceOk(Profielen.Maak("hoek", 15, 15, 1, Optimizer.Steel), c));
@@ -393,7 +393,7 @@ public class ManufactureTests
     public void Generated_3D_designs_can_be_built(string project)
     {
         var e = Requirements.Default(project);
-        var a = new AnalysisSettings();
+        var a = M4.A();
         var o = TestSheets.For(project);
         var res = DesignGenerator.Run(e, Optimizer.Steel, a, o, 1, default, null, threeD: true);
         Assert.NotEmpty(res);
@@ -410,6 +410,19 @@ public class ManufactureTests
 
 /// <summary>Sheets used by the 3D tests: KUBO in 3D needs the third sheet the booklet mentions (two planes with buildable bolted
 /// profiles take about 83 % of two sheets, which does not pack); the other projects fit on one steel + one aluminium sheet.</summary>
+/// <summary>The bolt setup these design tests were tuned on: M4 8.8, at most 2 bolts per end. The default is now M5 10.9
+/// (the project bolt); these tests check the methods, so they keep the old bolt. M5Defaults checks the new default.</summary>
+static class M4
+{
+    public static ConnectionSettings C() => new() { BoltDiameter = 4, BoltFub = 800, BoltsPerEnd = 2 };
+    public static AnalysisSettings A(double? safetyFactor = null)
+    {
+        var a = new AnalysisSettings { Connections = C() };
+        if (safetyFactor is double sf) a.SafetyFactor = sf;
+        return a;
+    }
+}
+
 static class TestSheets
 {
     public static OptimizerSettings For(string project)
@@ -427,13 +440,13 @@ public class KuboSheetTests
     {
         // towers in two planes, 50 cm strips, both metals; with 1 bolt per end and 12 x 12 angles it fits on 1 steel + 1 aluminium sheet
         var e = Requirements.Default("KUBO");
-        var twee = DesignGenerator.Run(e, Optimizer.Steel, new AnalysisSettings(), new OptimizerSettings(), 1, default, null, threeD: true);
-        var drie = DesignGenerator.Run(e, Optimizer.Steel, new AnalysisSettings(), TestSheets.For("KUBO"), 1, default, null, threeD: true);
+        var twee = DesignGenerator.Run(e, Optimizer.Steel, M4.A(), new OptimizerSettings(), 1, default, null, threeD: true);
+        var drie = DesignGenerator.Run(e, Optimizer.Steel, M4.A(), TestSheets.For("KUBO"), 1, default, null, threeD: true);
         Assert.NotEmpty(twee);
         Assert.NotEmpty(drie);
         Assert.All(twee, d => Assert.True(d.Result.FitsSheets));
         Assert.True(drie[0].Mass <= twee[0].Mass + 1e-9);
-        Assert.NotEmpty(DesignGenerator.Run(e, Optimizer.Steel, new AnalysisSettings(), new OptimizerSettings(), 1, default, null, threeD: false));
+        Assert.NotEmpty(DesignGenerator.Run(e, Optimizer.Steel, M4.A(), new OptimizerSettings(), 1, default, null, threeD: false));
     }
 }
 
@@ -841,13 +854,13 @@ public class CornerBraceTests
         double Sway(Truss t)
         {
             t.Eisen = e.Clone();
-            var r = Optimizer.Run(t, Optimizer.Steel, new AnalysisSettings(), new OptimizerSettings()).Model.Clone();
+            var r = Optimizer.Run(t, Optimizer.Steel, M4.A(), new OptimizerSettings()).Model.Clone();
             r.Loads.Clear();
             r.AddLoad("T0", 0.010, 0);
             return DesignCheck.Solve(r, DesignCheck.EA(r, Optimizer.Steel)).Displacements!["T0"].X;
         }
         Assert.True(Sway(m) < 0.8 * Sway(z));
-        Assert.Contains(DesignGenerator.Layouts(e, 1), l => l.Description.Contains("corner braces"));
+        Assert.Contains(DesignGenerator.Layouts(e, 1, M4.C()), l => l.Description.Contains("corner braces"));
     }
 }
 public class MaterialTests
@@ -858,16 +871,16 @@ public class MaterialTests
         var c = Optimizer.Candidates(new OptimizerSettings(), 1.0, 1.0);
         Assert.Contains(c, x => x.Profile.Vorm == "hoek" && Math.Abs(x.Profile.H - 12) < 1e-9);
         var hoek12 = c.First(x => x.Profile.Vorm == "hoek" && Math.Abs(x.Profile.H - 12) < 1e-9).Profile;
-        Assert.True(Manufacture.FaceOk(hoek12, new ConnectionSettings()));
-        Assert.DoesNotContain(c, x => x.Profile.Vorm == "hoek" && Math.Abs(x.Profile.H - 11) < 1e-9 && Manufacture.FaceOk(x.Profile, new ConnectionSettings()));
+        Assert.True(Manufacture.FaceOk(hoek12, M4.C()));
+        Assert.DoesNotContain(c, x => x.Profile.Vorm == "hoek" && Math.Abs(x.Profile.H - 11) < 1e-9 && Manufacture.FaceOk(x.Profile, M4.C()));
     }
 
     [Fact]
     public void The_optimizer_picks_1_or_2_bolts_per_end_whichever_is_lighter_and_remembers_it_in_the_model()
     {
         var e = Requirements.Default("KUBO");
-        var t3 = DesignGenerator.Layouts(e, 1, true, new ConnectionSettings())[0].Model;      // many lightly loaded members: 1 bolt wins
-        var a = new AnalysisSettings();
+        var t3 = DesignGenerator.Layouts(e, 1, true, M4.C())[0].Model;      // many lightly loaded members: 1 bolt wins
+        var a = M4.A();
         var o = TestSheets.For("KUBO");
         var een = Optimizer.Run(t3, Optimizer.Steel, a, o);
         var o2 = o.Clone(); o2.SingleBoltIfPossible = false;
@@ -876,7 +889,7 @@ public class MaterialTests
         Assert.Equal(1, een.Model.BoltsPerEnd());
         Assert.True(een.Design!.TotalMass < twee.Design!.TotalMass);
         // a 2D design where one bolt needs bigger angles: the optimizer keeps 2 bolts
-        var t = DesignGenerator.Layouts(e, 1)[0].Model;
+        var t = DesignGenerator.Layouts(e, 1, M4.C())[0].Model;
         var beste = Optimizer.Run(t, Optimizer.Steel, a, new OptimizerSettings());
         var alleen2 = Optimizer.Run(t, Optimizer.Steel, a, new OptimizerSettings { SingleBoltIfPossible = false });
         Assert.True(beste.Design!.TotalMass <= alleen2.Design!.TotalMass + 1e-9);
