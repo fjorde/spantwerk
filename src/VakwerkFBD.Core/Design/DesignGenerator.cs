@@ -10,8 +10,12 @@ public record GeneratedDesign(int Index, string Pattern, string Shape, string De
 {
     public Truss Model => Result.Model;
     public DesignResult? Design => Result.Design;
-    /// <summary>Carries the load with the safety factor and stays within the deflection limit.</summary>
-    public bool Valid => Result.Valid && Result.Design!.DeflectionOk;
+    /// <summary>αcr of the lowest global buckling mode under the design load (quick analysis, one element per member, semi-rigid
+    /// joints); null when not checked (more than <see cref="DesignGenerator.SwayMaxMembers"/> members) or no global mode.</summary>
+    public double? AlphaCrGlobal { get; init; }
+    /// <summary>Carries the load with the safety factor, stays within the deflection limit and does not buckle as a whole below the
+    /// design load (αcr,global &gt; 1).</summary>
+    public bool Valid => Result.Valid && Result.Design!.DeflectionOk && !(AlphaCrGlobal <= 1.0);
     public double Mass => Result.Design?.TotalMass ?? double.MaxValue;
     /// <summary>Booklet score: predicted failure load / own weight.</summary>
     public double Efficiency => Result.Design?.Efficiency ?? 0;
@@ -32,6 +36,9 @@ public record GeneratorProgress(int Done, int Total, int Valid, GeneratedDesign 
 public static class DesignGenerator
 {
     public static readonly string[] Patterns = { "Pratt", "Howe", "Warren", "Warren + verticals", "X-braced" };
+    /// <summary>Designs up to this many members get the quick global buckling check (a few ms in 2D, under a second for Octatube 3D).
+    /// The member check alone let designs through that buckle as a whole: Octatube 3D at αcr 0.21.</summary>
+    public const int SwayMaxMembers = 60;
     const double G = 9.81;
 
     public record Layout(string Pattern, string Shape, string Description, Truss Model);
@@ -671,7 +678,17 @@ public static class DesignGenerator
                 OptimizerResult r;
                 try { r = Optimizer.Run(l.Model, fallback, a, quick, ct, null, null, combos); }
                 catch (InvalidOperationException) { r = new OptimizerResult { Model = l.Model }; }
-                var g = new GeneratedDesign(i + 1, l.Pattern, l.Shape, l.Description, r);
+                double? acr = null;
+                if (r.Valid && r.Model.Members.Count <= SwayMaxMembers)
+                {
+                    try
+                    {
+                        double v = StabilityCheck.AlphaCrGlobal(r.Model, fallback, a, Solver.JointType.SemiRigid);
+                        if (!double.IsPositiveInfinity(v)) acr = v;
+                    }
+                    catch (InvalidOperationException) { }
+                }
+                var g = new GeneratedDesign(i + 1, l.Pattern, l.Shape, l.Description, r) { AlphaCrGlobal = acr };
                 alle.Add(g);
                 GeneratorProgress p;
                 lock (slot)
