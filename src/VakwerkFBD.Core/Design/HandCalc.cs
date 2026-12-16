@@ -15,8 +15,11 @@ public static class HandCalc
     static readonly CultureInfo C = CultureInfo.InvariantCulture;
     static string F(double v, string fmt = "0.###") => v.ToString(fmt, C);
 
-    public static List<HandCalcStep> Member(MemberEval me, AnalysisSettings a)
+    /// <param name="t">The model, for the bolt count chosen for this design (1 bolt per end where the optimizer chose that);
+    /// without it the bolts setting is shown.</param>
+    public static List<HandCalcStep> Member(MemberEval me, AnalysisSettings a, Model.Truss? t = null)
     {
+        if (t is not null) a = a.For(t);
         var s = new List<HandCalcStep>();
         if (me.Profile is not { } p || me.Material is not { } mat || me.Check is not { } chk)
         {
@@ -35,11 +38,11 @@ public static class HandCalc
                                    $"{F(chk.Npl)} kN"));
             if (chk.Nu is double nu)
                 s.Add(new HandCalcStep(p.Project ? "Eccentric connection / net section" : "Net section",
-                                       p.Project ? $"{p.Vorm}, {Math.Max(1, a.Connections.BoltsPerEnd)} × M{a.Connections.BoltDiameter}, d0 = {F(a.Connections.BoltDiameter + a.Connections.HoleClearance)} mm (EN 1993-1-8 3.10.3)"
+                                       p.Project ? $"{p.Vorm}, {Math.Max(1, a.Connections.BoltsPerEnd)} × M{a.Connections.BoltDiameter}, d0 = {F(a.Connections.BoltDiameter + a.Connections.HoleClearance)} mm (EN 1993-1-8 3.10.3); N_u"
                                                  : $"0.9 · A_net · f_u / γM2 = 0.9 · {F(chk.Anet, "0.0")} · {F(mat.Fu, "0")} / 1.25 / 1000",
                                        $"{F(nu)} kN"));
-            s.Add(new HandCalcStep("Slenderness", $"λ = L_cr / i = {F(chk.L * 1000 * a.BetaFor(me.Member), "0")} / {F(p.I, "0.00")} ≤ {F(chk.LamLim, "0")}",
-                                   $"{F(chk.Lam, "0")} {(chk.LamOk ? "OK" : "too slender")}"));
+            s.Add(new HandCalcStep("Slenderness", $"λ = L_cr / i = {F(chk.L * 1000 * a.BetaFor(me.Member), "0")} / {F(p.I, "0.00")}",
+                                   $"{F(chk.Lam, "0")} (≤ {F(chk.LamLim, "0")} {(chk.LamOk ? "OK" : "too slender")})"));
         }
         else
         {
@@ -48,7 +51,7 @@ public static class HandCalc
                                    $"A_eff = {F(chk.Aeff, "0.0")} mm²"));
             double lam1 = Math.PI * Math.Sqrt(mat.E / mat.Fy);
             s.Add(new HandCalcStep("Buckling length and slenderness", $"L_cr = β · L = {F(beta)} · {F(chk.L * 1000, "0")}; λ = L_cr / i = {F(Lcr, "0")} / {F(p.I, "0.00")}",
-                                   $"λ = {F(chk.Lam, "0.0")} (≤ {F(chk.LamLim, "0")} {(chk.LamOk ? "OK" : "too slender")})"));
+                                   $"{F(chk.Lam, "0.0")} (≤ {F(chk.LamLim, "0")} {(chk.LamOk ? "OK" : "too slender")})"));
             s.Add(new HandCalcStep("Relative slenderness", $"λ1 = π · √(E / f_y) = {F(lam1, "0.0")}; λ̄ = λ / λ1 · √(A_eff / A)",
                                    F(chk.LamBar, "0.000")));
             s.Add(new HandCalcStep("Euler force", $"N_cr = π² · E · I_min / L_cr² = π² · {F(mat.E, "0")} · {F(p.Imin, "0")} / {F(Lcr, "0")}² / 1000",
@@ -56,7 +59,7 @@ public static class HandCalc
             double phi = 0.5 * (1 + mat.Alpha * (chk.LamBar - mat.Lam0) + chk.LamBar * chk.LamBar);
             double chi0 = StaafToets.BucklingChi(chk.LamBar, mat.Alpha, mat.Lam0);
             s.Add(new HandCalcStep("Buckling curve", $"Φ = 0.5 · [1 + α (λ̄ − λ̄0) + λ̄²] = 0.5 · [1 + {F(mat.Alpha)} · ({F(chk.LamBar, "0.000")} − {F(mat.Lam0)}) + {F(chk.LamBar, "0.000")}²]",
-                                   $"Φ = {F(phi, "0.000")}; χ = 1 / (Φ + √(Φ² − λ̄²)) = {F(chi0, "0.000")}"));
+                                   $"{F(phi, "0.000")}; χ = 1 / (Φ + √(Φ² − λ̄²)) = {F(chi0, "0.000")}"));
             s.Add(new HandCalcStep("Flexural buckling", $"N_b = χ · A_eff · f_y / γM1 = {F(chi0, "0.000")} · {F(chk.Aeff, "0.0")} · {F(mat.Fy, "0")} / {F(StaafToets.GammaM1)} / 1000",
                                    $"{F(chi0 * chk.Aeff * mat.Fy / StaafToets.GammaM1 / 1000)} kN"));
             if (chk.NcrT is double nt)
@@ -79,7 +82,7 @@ public static class HandCalc
             s.Add(new HandCalcStep("Bolt shear", $"F_v = n · α_v · f_ub · A_s / γM2 = {n} · {F(c.AlphaV)} · {F(c.BoltFub, "0")} · {F(Connections.StressArea(d))} / 1.25 / 1000",
                                    $"{F(con.BoltShear)} kN"));
             s.Add(new HandCalcStep("Bearing", con.Rule == "EN 1993-1-3"
-                                       ? $"F_b = n · 2.5 · α_b · k_t · f_u · d · t / γM2, α_b = min(1, e1 / 3d) = min(1, {F(c.EndDistance)} / {3 * d}) (EN 1993-1-3 table 8.4)"
+                                       ? $"α_b = min(1, e1 / 3d) = min(1, {F(c.EndDistance)} / {3 * d}) (EN 1993-1-3 table 8.4); F_b = n · 2.5 · α_b · k_t · f_u · d · t / γM2"
                                        : $"F_b = n · 2.5 · α_b · f_u · d · t / γM2 (EN 1993-1-8 table 3.4)",
                                    $"{F(con.Bearing)} kN"));
             s.Add(new HandCalcStep("Member end", $"N_Ed / F_Rd = {F(NEd)} / {F(con.Capacity)}", $"{F(me.UtilConnection * 100, "0")} % ({con.Mode})"));
@@ -87,12 +90,17 @@ public static class HandCalc
         }
         if (me.Gusset is { } g)
             s.Add(new HandCalcStep("Gusset plate", $"t = {F(g.Thickness)} mm, width {F(g.Width, "0.0")} mm, end distance {F(g.EndDistance, "0.0")} mm",
-                                   $"{F(g.Capacity)} kN ({g.Mode}), {F(me.UtilGusset * 100, "0")} %"));
+                                   $"F_Rd = {F(g.Capacity)} kN ({g.Mode}), {F(me.UtilGusset * 100, "0")} %"));
         return s;
     }
 
-    /// <summary>The steps as plain text, one per line ("title: formula = result").</summary>
+    /// <summary>The steps as plain text, one per line: "title: formula = result" when the formula is an equation and the result
+    /// a value, else "title: formula; result" (a description, or a result that names its own symbol).</summary>
     public static string Text(IEnumerable<HandCalcStep> steps) =>
         string.Join(Environment.NewLine, steps.Select(x => x.Formula == "" ? $"{x.Title}: {x.Result}"
-                                                     : x.Result == "" ? $"{x.Title}: {x.Formula}" : $"{x.Title}: {x.Formula} = {x.Result}"));
+                                                     : x.Result == "" ? $"{x.Title}: {x.Formula}"
+                                                     : $"{x.Title}: {x.Formula}{Joiner(x)}{x.Result}"));
+
+    static string Joiner(HandCalcStep x) =>
+        (x.Formula.Contains('=') || x.Formula.EndsWith("N_u")) && x.Result.Length > 0 && (char.IsDigit(x.Result[0]) || x.Result[0] == '-') ? " = " : "; ";
 }
