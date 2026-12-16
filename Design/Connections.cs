@@ -1,0 +1,116 @@
+using VakwerkFBD.Core.Model;
+using VakwerkFBD.Core.Sterkte;
+
+namespace VakwerkFBD.Core.Design;
+
+/// <summary>Bolted member-end connection settings (EN 1993-1-8 / EN 1999-1-1 style checks).</summary>
+public class ConnectionSettings
+{
+    /// <summary>Bolt diameter [mm] (M4 / M5 in the project).</summary>
+    public int BoltDiameter { get; set; } = 4;
+    /// <summary>Bolts per member end.</summary>
+    public int BoltsPerEnd { get; set; } = 2;
+    /// <summary>Bolt ultimate strength [N/mm2] (8.8 = 800).</summary>
+    public double BoltFub { get; set; } = 800;
+    /// <summary>End distance e1 [mm] (from hole centre to member end).</summary>
+    public double EndDistance { get; set; } = 10;
+    /// <summary>Hole clearance [mm]: hole diameter = d + clearance.</summary>
+    public double HoleClearance { get; set; } = 0.5;
+    /// <summary>false (default): the members are bolted directly onto each other - web members onto the chord, purlins and bracing
+    /// onto the chord flange - without gusset plates or bent tabs. true: gusset plates at nodes with 3+ members and bent tabs.</summary>
+    public bool GussetPlates { get; set; }
+    /// <summary>Gusset plate area per member end [mm2] (only nodes with 3 or more members get a gusset).</summary>
+    public double GussetAreaPerEnd { get; set; } = 1200;
+    /// <summary>Gusset plate thickness [mm].</summary>
+    public double GussetThickness { get; set; } = 2.0;
+    /// <summary>Include gusset plates and bolts in the structure mass.</summary>
+    public bool IncludeMass { get; set; } = true;
+
+    public ConnectionSettings Clone() => (ConnectionSettings)MemberwiseClone();
+}
+
+public record ConnectionCheck(double Capacity, string Mode, double BoltShear, double Bearing);
+
+/// <summary>Bolts per member end chosen for one design (the optimizer uses 1 bolt where every joint is strong enough). Stored in the
+/// model's extra fields ("bouten_per_eind"), so it is saved in the .vwp file; null = the bolts setting applies.</summary>
+public static class DesignBolts
+{
+    const string Key = "bouten_per_eind";
+
+    public static int? BoltsPerEnd(this Truss t)
+    {
+        try { return t.Extra?[Key] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<int>(out var n) && n > 0 ? n : null; }
+        catch (InvalidOperationException) { return null; }
+    }
+
+    public static void SetBoltsPerEnd(this Truss t, int? n)
+    {
+        if (n is null) { t.Extra?.Remove(Key); return; }
+        t.Extra ??= new System.Text.Json.Nodes.JsonObject();
+        t.Extra[Key] = n.Value;
+    }
+
+    /// <summary>The connection settings with the bolt count of this design.</summary>
+    public static ConnectionSettings For(this ConnectionSettings c, Truss t)
+    {
+        if (t.BoltsPerEnd() is not int n || n == c.BoltsPerEnd) return c;
+        var k = c.Clone();
+        k.BoltsPerEnd = n;
+        return k;
+    }
+
+    /// <summary>The analysis settings with the bolt count of this design.</summary>
+    public static AnalysisSettings For(this AnalysisSettings a, Truss t)
+    {
+        if (t.BoltsPerEnd() is not int n || n == a.Connections.BoltsPerEnd) return a;
+        var k = a.Clone();
+        k.Connections.BoltsPerEnd = n;
+        return k;
+    }
+}
+
+/// <summary>Member-end connection capacity (bolt shear, bearing, net section is in the member check) and connection mass.</summary>
+public static class Connections
+{
+    /// <summary>Tensile stress area of a metric bolt [mm2].</summary>
+    public static double StressArea(int d) => d switch
+    {
+        3 => 5.03, 4 => 8.78, 5 => 14.2, 6 => 20.1, 8 => 36.6, 10 => 58.0, 12 => 84.3, _ => 0.58 * d * d,
+    };
+
+    /// <summary>Approximate mass of bolt + nut + 2 washers [kg].</summary>
+    public static double BoltSetMass(int d) => d switch { 3 => 0.0015, 4 => 0.0028, 5 => 0.0048, 6 => 0.0080, 8 => 0.018, _ => 0.00012 * d * d * d / 1.0 / 1.0 };
+
+    /// <summary>Capacity [kN] of one member end. Double shear for back-to-back pairs (2L / 2U).</summary>
+    public static ConnectionCheck EndCapacity(Profiel p, Materiaal mat, ConnectionSettings s)
+    {
+        const double gM2 = 1.25;
+        int d = s.BoltDiameter;
+        double d0 = d + s.HoleClearance;
+        int planes = p.Pieces >= 2 ? 2 : 1;
+        double fv = 0.6 * s.BoltFub * StressArea(d) / gM2;                        // N per shear plane
+        double ab = Math.Min(Math.Min(s.EndDistance / (3 * d0), s.BoltFub / Math.Max(mat.Fu, 1)), 1.0);
+        double fb = 2.5 * ab * mat.Fu * d * p.T / gM2 * Math.Max(1, p.Pieces);     // N, bearing in the member wall(s)
+        int n = Math.Max(1, s.BoltsPerEnd);
+        double shear = n * fv * planes / 1000.0, bearing = n * fb / 1000.0;
+        return shear < bearing ? new ConnectionCheck(shear, "bolt shear", shear, bearing) : new ConnectionCheck(bearing, "bearing", shear, bearing);
+    }
+
+    /// <summary>Total connection mass [kg]: bolts at every member end; with gusset plates also the plates (nodes with 3+ members) and tabs.</summary>
+    public static double Mass(Truss t, ConnectionSettings s, double gussetDensity)
+    {
+        if (!s.IncludeMass) return 0;
+        double bolts = 2.0 * t.Members.Count * s.BoltsPerEnd * BoltSetMass(s.BoltDiameter);
+        if (!s.GussetPlates) return bolts;                       // bolted directly: no plates, no tabs
+        double gussets = 0;
+        foreach (var n in t.NodeNames)
+        {
+            int k = t.Members.Count(m => m.Has(n) && !Manufacture.NeedsTabs(t, m));     // members in the truss plane; the others get bent tabs
+            if (k >= 3) gussets += k * s.GussetAreaPerEnd * s.GussetThickness * 1e-9 * gussetDensity;
+        }
+        // 3D: bent tabs at both ends of every member that leaves the truss plane
+        var (tw, tl) = Manufacture.TabSize(s, s.GussetThickness);
+        double tabs = t.Members.Count(m => Manufacture.NeedsTabs(t, m)) * 2 * tw * tl * s.GussetThickness * 1e-9 * gussetDensity;
+        return bolts + gussets + tabs;
+    }
+}

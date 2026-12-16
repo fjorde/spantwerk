@@ -1,89 +1,67 @@
-<div align="center">
+![Spantwerk](assets/banner.png)
 
-# Spantwerk
+# Spantwerk 4.1 - vakwerken ontwerpen, berekenen en bouwen
 
-**Vakwerken ontwerpen, berekenen en optimaliseren — voor Windows.**
-<br>
-*Design, analyse and optimize trusses — for Windows.*
+**Spantwerk** is de nieuwe C#-versie (.NET 8, WPF) van VakwerkFBD. Tekenen gaat via de grafische kaart (WPF / Direct3D),
+rekenen in gecompileerde code. Projectbestanden (.vwp) zijn uitwisselbaar met de Python-versie VakwerkFBD 3.3.
 
-[![Laatste versie](https://img.shields.io/github/v/release/fjorde/spantwerk?label=versie&color=2ea44f)](../../releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/fjorde/spantwerk/total?label=downloads&color=0969da)](../../releases)
-![Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
+## Wat het kan
 
-### [Download Spantwerk](../../releases/latest)
-
-[Nederlands](#nederlands) · [English](#english)
-
-<br>
-
-<img src="docs/screenshot.webp" alt="Spantwerk: een vakwerk voor een kasdak met staafkrachten en eisencontrole" width="900">
-
-</div>
-
----
-
-## Nederlands
-
-### Wat kan Spantwerk?
-
-| | |
+| Onderdeel | Status |
 |---|---|
-| **Tekenen** | Knopen en staven plaatsen, met een selectievak meerdere tegelijk kiezen, verslepen en verwijderen. |
-| **Berekenen** | Krachten in elke staaf met de stijfheidsmethode, met een controle per staaf en een kleurschaal voor de relatieve belasting. |
-| **Eisen toetsen** | Bouwruimte, vrij te houden ruimte, opleggingen, lastpunt en strooklengte worden automatisch gecontroleerd. |
-| **Optimaliseren** | Profielen kiezen en het ontwerp optimaliseren, met hulpmiddelen als auto-staven en symmetrie. |
-| **Fouten zien** | Fouten worden rood gemarkeerd in de tekening: staven door de vrije ruimte, staven die niet voldoen, losse knopen, een last op de verkeerde plek. |
-| **Mechanismen opsporen** | Lukt de berekening niet, dan ziet u welke knopen nog kunnen bewegen. |
-| **Automatische updates** | Spantwerk controleert bij het opstarten op een nieuwe versie. |
-| **Tweetalig** | Volledig in het Nederlands of het Engels. |
+| Rekenkern: knopenmethode en stijfheidsmethode (verplaatsingen, statisch onbepaald), 2D en 3D | getest tegen Python |
+| **Materialen**: S235/S355 koudgevormd en warmgewalst, aluminium 6082-T6 en 6063-T6, projectplaat aluminium 1050A en staal DC01 | getest tegen Python |
+| **Profielen**: 344 stuks - ronde buis (CHS), vierkante en rechthoekige koker (SHS/RHS, afgeronde hoeken EN 10219-2, ook de uitgebreide wanddiktes), plaatprofielen koker / U / hoek uit 1 / 1,5 / 2 mm | getest tegen Python |
+| **Profielkeuze (F6)**: per staaf het lichtste profiel - trek (vloeien, netto doorsnede, excentrische aansluiting), druk (knik, doorsnedeklasse en plooien, buig-wringknik, excentriciteit in de knoop), slankheid; plus een uniform profiel | getest tegen Python (20 gevallen) |
+| **3D met echte profielen**: buis, koker, U en hoek op ware grootte; kleur naar kracht of materiaal | |
+| Profieltabel met benutting (groen / oranje / rood) en wat maatgevend is; benutting ook in het eigenschappenpaneel | |
+| Projectsjablonen KUBO / Octatube / Mammoet met eisen, eisencontrole, maten aanpassen | getest tegen Python |
+| 2D naar 3D (spanten met gordingen en windverband) | getest tegen Python |
+| Opslaan als SolidWorks: STEP met de profielen als volumes (buis met echte cilinders) + macro met hartlijnen | getest tegen Python |
+| **Rekenverslag** (webpagina met tekening, reacties, krachten, profielen, eisen; afdrukken als PDF) en **stuklijst** (CSV) | |
+| Lint met tabbladen Vakwerk / Berekenen / Beeld / Rapport, eigenschappenpaneel, ongedaan maken | |
+| Logo, programmapictogram en installer (Inno Setup) | |
 
-### Installeren
+## Nog niet overgezet uit de Python-versie
 
-1. Ga naar **[Releases](../../releases/latest)** en download `Spantwerk_Setup_x.y.z.exe`.
-2. Dubbelklik op het bestand en klik op **Installeren**.
-   Er zijn **geen beheerdersrechten** nodig.
+Gebruik daarvoor voorlopig VakwerkFBD 3.3 (zelfde .vwp-bestanden):
 
-> [!NOTE]
-> Windows kan melden *"Windows heeft uw pc beschermd"*, omdat het programma niet
-> ondertekend is. Klik op **Meer informatie** → **Toch uitvoeren**.
+1. **Testdag-toets** (bouten M4/M5, knoopplaten, boutspeling, doorzakking 80 mm, voorspelde bezwijklast) en daarna de **simulaties** (ideale opstelling, op alle processorkernen) - volgende fase
+2. Knipplan (stroken op de platen 1000 x 500), staal/alu-verdeling over twee platen, werktekeningen A3, assemblagehandleiding, meetplan
+3. Lastgevallen en combinaties (EN 1990), eigen gewicht, eigenfrequenties, interne krachten N/V/M
+4. Volledig PDF-rapport met handberekening per staaf, statica-controle (Ritter), logische namen
+5. Lesstof "Zo wordt er gerekend", oefenen voor de toets, rondleiding, testresultaat en trekproef
 
-### Updates
+## Bouwen en installeren
 
-Spantwerk kijkt bij het opstarten op deze pagina of er een nieuwere versie is.
-Is die er, dan vraagt het of u wilt bijwerken. **Uw projecten en instellingen blijven bewaard.**
+1. Dubbelklik `bouwen.bat`. Ontbreekt de .NET 8 SDK, dan biedt hij aan die te installeren (winget).
+2. Hij draait de tests (de C#-uitkomsten tegen die van de Python-versie), maakt `publish\Spantwerk.exe`
+   en, als Inno Setup 6 er is, ook de installer `publish\Spantwerk_Setup_4.1.0.exe` (Inno Setup wordt ook aangeboden).
+3. Of open `VakwerkFBD.sln` in Visual Studio 2022 en start **VakwerkFBD.App**.
 
-Wat er nieuw is per versie staat bij de [releases](../../releases).
+## Bediening
 
----
-
-## English
-
-### What can Spantwerk do?
-
-| | |
+| Actie | Hoe |
 |---|---|
-| **Draw** | Place nodes and members; drag a selection box to pick several, move or delete them. |
-| **Analyse** | Forces in every member using the stiffness method, with a check per member and a colour scale for relative load. |
-| **Check requirements** | Building envelope, free space, supports, load point and strip length are checked automatically. |
-| **Optimize** | Choose profiles and optimize the design, with helpers such as auto-members and symmetry. |
-| **See errors** | Errors are marked in red in the drawing: members through the free space, members that fail their check, loose nodes, a load at the wrong place. |
-| **Find mechanisms** | When solving fails, the nodes that can still move are shown. |
-| **Automatic updates** | Spantwerk checks for a new version when it starts. |
-| **Bilingual** | Fully in Dutch or English. |
+| Project starten | tabblad Vakwerk > KUBO / Octatube / Mammoet |
+| Tekenen | Knoop, Staaf (keten, Esc stopt), Oplegging, Belasting (kN of kg), Verwijderen; slepen met Selecteren |
+| Oplossen | F5 (automatisch de juiste methode), Shift+F5 stijfheidsmethode |
+| Profielen kiezen | F6 of Berekenen > Profielen kiezen: materiaal en profielsoort kiezen |
+| 2D / 3D | F3; Beeld > Profielen in 3D, Kleur naar materiaal |
+| Rapport | Rapport > Rekenverslag (opent in de browser; Ctrl+P = PDF), Stuklijst, SolidWorks |
+| Zoomen / schuiven | wieltje / rechter- of middelste muisknop |
+| Ongedaan / opnieuw | Ctrl+Z / Ctrl+Y |
 
-### Install
+## Mappen
 
-1. Go to **[Releases](../../releases/latest)** and download `Spantwerk_Setup_x.y.z.exe`.
-2. Double-click it and click **Install**.
-   **No administrator rights** are needed.
+```
+VakwerkFBD.sln
+assets/                     logo, pictogram (.ico), installer-afbeeldingen  (python tools/maak_logo.py)
+installer/Spantwerk.iss     Inno Setup-script
+src/VakwerkFBD.Core/        rekenkern: Model, Solver, IO (vwp, STEP), Project (eisen, sjablonen), Sterkte (materialen, profielen, toets)
+src/VakwerkFBD.App/         Windows-programma (WPF): MainWindow (+ .Fase2), TrussCanvas2D, View3D, Stijl, InvoerVenster
+tests/VakwerkFBD.Core.Tests/  xUnit-tests + Referentie/ (uitkomsten van de Python-versie)
+tools/maak_referentie.py    referenties opnieuw maken met de Python-versie
+```
 
-> [!NOTE]
-> Windows may show *"Windows protected your PC"* because the program is not
-> signed. Click **More info** → **Run anyway**.
-
-### Updates
-
-Spantwerk checks this page when it starts. When there is a newer version it asks
-whether to update. **Your projects and settings are kept.**
-
-See the [releases](../../releases) for what is new in each version.
+De naam staat op een plek: `src/VakwerkFBD.App/AppInfo.cs` (en `tools/maak_logo.py`, `installer/Spantwerk.iss`).
