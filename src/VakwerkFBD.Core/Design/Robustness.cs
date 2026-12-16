@@ -28,6 +28,13 @@ public class RobustSettings
     public bool Progressive { get; set; } = true;
     /// <summary>Count the one bolt per node of the bolted model (no gusset plates, 2D) in the weakest link.</summary>
     public bool NodeBolts { get; set; } = true;
+    /// <summary>Cap every copy at the elastic buckling load of the whole truss (lowest global mode of StabilityCheck, semi-rigid
+    /// joints, scaled with the copy's Young's modulus). Members buckling between their nodes are already in the member check, so
+    /// only a global mode counts. Left out above CheckReport.StabilityMaxMembers members (it takes minutes).</summary>
+    public bool GlobalBuckling { get; set; } = true;
+    /// <summary>αcr,global already known for this design (semi-rigid joints, e.g. from the check report), so it is not solved again;
+    /// +∞ = no global mode. Null = solve it.</summary>
+    public double? KnownAlphaCrGlobal { get; set; }
     public int Samples { get; set; } = 400;
     public int Seed { get; set; } = 12345;
 
@@ -72,6 +79,8 @@ public class RobustResult
     public double CollapseP50 => Pct(CollapseKg, 0.50);
     /// <summary>What was not included and why (e.g. node bolts when the bolted model cannot be made).</summary>
     public List<string> Notes { get; } = new();
+    /// <summary>αcr of the lowest global buckling mode under the design load, when it was included (RobustSettings.GlobalBuckling).</summary>
+    public double? AlphaCrGlobal { get; set; }
     /// <summary>Failure sequence ("D3 > U2 > ...") -> share of the copies, most frequent first.</summary>
     public Dictionary<string, double> Sequences { get; } = new();
 
@@ -96,6 +105,9 @@ public class RobustResult
 /// solved again; a failed node bolt ends the sequence (all members at that node come loose).</para></summary>
 public static class Robustness
 {
+    /// <summary>Weak-spot name when the whole truss buckles first (RobustSettings.GlobalBuckling).</summary>
+    public const string WholeTruss = "whole truss";
+
     static double Normaal(Random r)
     {
         double u1 = 1.0 - r.NextDouble(), u2 = r.NextDouble();
@@ -147,6 +159,31 @@ public static class Robustness
             var bm = BoltedAssembly.Plan(t, new BoltSpec(a.Connections.BoltDiameter), a.Connections);
             if (bm.Problems.Count == 0) boutModel = bm;
             else res.Notes.Add("Node bolts not included: " + string.Join(" ", bm.Problems.Take(3)) + (bm.Problems.Count > 3 ? $" (+{bm.Problems.Count - 3} more)" : ""));
+        }
+        // global buckling of the whole truss: load factor on the applied load, λ_cr ≈ αcr,global · safety factor (the self-weight is
+        // scaled with it, a little on the safe side)
+        double lamCr = double.PositiveInfinity;
+        if (r.GlobalBuckling && t.Loads.Count > 0)
+        {
+            if (r.KnownAlphaCrGlobal is double known)
+            {
+                if (!double.IsPositiveInfinity(known)) { res.AlphaCrGlobal = known; lamCr = known * Math.Max(a.SafetyFactor, 1e-9); }
+            }
+            else if (t.Members.Count > CheckReport.StabilityMaxMembers)
+                res.Notes.Add($"Global buckling not included: {t.Members.Count} members (it takes minutes); run the stability check separately.");
+            else
+            {
+                try
+                {
+                    double ag = StabilityCheck.AlphaCrGlobal(t, fallback, a, JointType.SemiRigid);
+                    if (!double.IsPositiveInfinity(ag))
+                    {
+                        res.AlphaCrGlobal = ag;
+                        lamCr = ag * Math.Max(a.SafetyFactor, 1e-9);
+                    }
+                }
+                catch (InvalidOperationException ex) { res.Notes.Add("Global buckling not included: " + ex.Message); }
+            }
         }
         var volgorde = new string?[r.Samples];
         var instort = new double[r.Samples];
@@ -264,10 +301,19 @@ public static class Robustness
             var (lam, zm, zn, mode) = eerste.Value;
             string Naam(Member? m, string? n) => m is Member mm ? (labels.TryGetValue(mm, out var lb) ? lb : mm.ToString()) : "node " + n;
             string zwak = Naam(zm, zn);
+            // elastic buckling of the whole truss, with the Young's modulus of this copy (the metal most used)
+            double lamCrS = lamCr;
+            if (!double.IsPositiveInfinity(lamCr))
+            {
+                bool alu = prof.Values.Count(v => v.m.IsAlu) * 2 > prof.Count;
+                lamCrS = lamCr * vel[alu].e;
+            }
+            bool globaal = lamCrS < lam;
+            if (globaal) { lam = lamCrS; zm = null; zn = null; zwak = WholeTruss; mode = "global buckling"; }
             uitkomst[i] = (lam * nominaal.AppliedLoadKg, zwak, mode);
             double hoogste = lam;
             var reeks = new List<string> { zwak };
-            if (r.Progressive && zm is not null)
+            if (r.Progressive && zm is not null && !globaal)
             {
                 var weg = new HashSet<Member> { zm.Value };
                 for (int stap = 0; stap < t.Members.Count; stap++)
@@ -281,7 +327,7 @@ public static class Robustness
                     weg.Add(m2.Value);
                 }
             }
-            instort[i] = hoogste * nominaal.AppliedLoadKg;
+            instort[i] = Math.Min(hoogste, lamCrS) * nominaal.AppliedLoadKg;     // the intact truss buckles at λ_cr; fewer members only lower it
             volgorde[i] = string.Join(" > ", reeks);
             int k = Interlocked.Increment(ref klaar);
             if (k % 25 == 0) progress?.Report(k);

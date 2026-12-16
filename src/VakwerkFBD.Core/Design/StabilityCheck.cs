@@ -59,6 +59,15 @@ public class StabilityResult
 ///    no imperfection when there is no global mode; the members are then checked for N + M with β = 1 (EN 1993-1-1 5.2.2(7)b).</summary>
 public static class StabilityCheck
 {
+    /// <summary>Only the linear buckling analysis under the design load (no second order, no member checks): αcr of the lowest
+    /// global mode, +∞ when the lowest modes are all member modes. For the Monte Carlo and quick screening.</summary>
+    public static double AlphaCrGlobal(Truss t, Materiaal fallback, AnalysisSettings s, JointType joints)
+    {
+        s = s.For(t);
+        var c = FrameCheck.Loaded(t, fallback, s, joints, Math.Max(s.SafetyFactor, 1e-9), out var o);
+        return StabilitySolver.Buckling(c, o).AlphaCrGlobal;
+    }
+
     public static StabilityResult Run(Truss t, Materiaal fallback, AnalysisSettings s, JointType joints,
                                       IReadOnlyDictionary<Member, string>? labels = null)
     {

@@ -51,6 +51,11 @@ public static class TestDay
         sheets ??= new SheetSettings();
         r ??= new RobustSettings { Samples = 200 };
         var report = CheckReport.Run(t, fallback, a, sheets);
+        if (report.Stability is { Joints: Solver.JointType.SemiRigid } st && r.GlobalBuckling && r.KnownAlphaCrGlobal is null)
+        {
+            r = r.Clone();
+            r.KnownAlphaCrGlobal = st.AlphaCrGlobal;          // solved once, in the report
+        }
         var rob = Robustness.Run(t, fallback, a, sheets, r);
         SlipDeflectionResult? mid = null, worst = null, joints = null;
         var notes = new List<string>();

@@ -81,3 +81,40 @@ public class RobustProgressiveTests
         Assert.Empty(Robustness.Run(Driehoek(), Optimizer.Steel, new AnalysisSettings(), new SheetSettings(), R(10)).Notes);
     }
 }
+
+/// <summary>The Monte Carlo is capped at the elastic buckling load of the whole truss.</summary>
+public class RobustGlobalBucklingTests
+{
+    [Fact]
+    public void Octatube_3D_buckles_as_a_whole_far_below_what_the_members_carry()
+    {
+        var e = VakwerkFBD.Core.Project.Requirements.Default("Octatube");
+        var t = DesignGenerator.Layouts(e, 1, true)[0].Model;
+        t.Eisen = e.Clone();
+        var a = new AnalysisSettings();
+        var m = Optimizer.Run(t, Optimizer.Steel, a, new OptimizerSettings()).Model;
+        double ag = VakwerkFBD.Core.Design.StabilityCheck.AlphaCrGlobal(m, Optimizer.Steel, a, VakwerkFBD.Core.Solver.JointType.SemiRigid);
+        Assert.True(ag < 1);
+        var off = Robustness.Run(m, Optimizer.Steel, a, new SheetSettings(), new RobustSettings { Samples = 100, GlobalBuckling = false });
+        var on = Robustness.Run(m, Optimizer.Steel, a, new SheetSettings(), new RobustSettings { Samples = 100, KnownAlphaCrGlobal = ag });
+        Assert.True(off.P5 > 70);
+        Assert.True(on.P50 < 0.5 * off.P50);
+        Assert.Equal(1.0, on.WeakSpots[Robustness.WholeTruss], 9);
+        Assert.InRange(on.P50 / (ag * a.SafetyFactor * on.AppliedKg), 0.9, 1.1);   // λ_cr ≈ αcr · γ, spread by E
+        Assert.All(on.CollapseKg, c => Assert.True(c <= ag * a.SafetyFactor * on.AppliedKg * 1.2));
+    }
+
+    [Fact]
+    public void A_truss_without_a_global_mode_is_not_changed()
+    {
+        var e = VakwerkFBD.Core.Project.Requirements.Default("Mammoet");
+        var t = DesignGenerator.Layouts(e, 1, false)[0].Model;
+        t.Eisen = e.Clone();
+        var a = new AnalysisSettings();
+        var m = Optimizer.Run(t, Optimizer.Steel, a, new OptimizerSettings()).Model;
+        var off = Robustness.Run(m, Optimizer.Steel, a, new SheetSettings(), new RobustSettings { Samples = 100, GlobalBuckling = false });
+        var on = Robustness.Run(m, Optimizer.Steel, a, new SheetSettings(), new RobustSettings { Samples = 100 });
+        Assert.Null(on.AlphaCrGlobal);
+        Assert.Equal(off.FailureKg, on.FailureKg);
+    }
+}
