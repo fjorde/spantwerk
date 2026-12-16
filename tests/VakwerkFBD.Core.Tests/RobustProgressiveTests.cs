@@ -105,7 +105,7 @@ public class RobustGlobalBucklingTests
     }
 
     [Fact]
-    public void A_truss_without_a_global_mode_is_not_changed()
+    public void A_truss_whose_global_mode_is_far_above_its_strength_is_not_changed()
     {
         var e = VakwerkFBD.Core.Project.Requirements.Default("Mammoet");
         var t = DesignGenerator.Layouts(e, 1, false)[0].Model;
@@ -114,7 +114,21 @@ public class RobustGlobalBucklingTests
         var m = Optimizer.Run(t, Optimizer.Steel, a, new OptimizerSettings()).Model;
         var off = Robustness.Run(m, Optimizer.Steel, a, new SheetSettings(), new RobustSettings { Samples = 100, GlobalBuckling = false });
         var on = Robustness.Run(m, Optimizer.Steel, a, new SheetSettings(), new RobustSettings { Samples = 100 });
-        Assert.Null(on.AlphaCrGlobal);
+        Assert.True(on.AlphaCrGlobal is null or > 5);
         Assert.Equal(off.FailureKg, on.FailureKg);
+    }
+
+    [Fact]
+    public void Quick_global_alpha_is_close_to_the_full_analysis()
+    {
+        var e = VakwerkFBD.Core.Project.Requirements.Default("Octatube");
+        var t = DesignGenerator.Layouts(e, 1, false)[0].Model;
+        t.Eisen = e.Clone();
+        var a = new AnalysisSettings();
+        var m = Optimizer.Run(t, Optimizer.Steel, a, new OptimizerSettings()).Model;
+        var jt = VakwerkFBD.Core.Solver.JointType.SemiRigid;
+        double quick = VakwerkFBD.Core.Design.StabilityCheck.AlphaCrGlobal(m, Optimizer.Steel, a, jt);
+        double full = VakwerkFBD.Core.Design.StabilityCheck.AlphaCrGlobal(m, Optimizer.Steel, a, jt, 0);
+        Assert.InRange(quick / full, 1.0 - 1e-6, 1.10);         // fewer elements: a little stiffer, within 10 %
     }
 }

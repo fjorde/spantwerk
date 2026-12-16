@@ -32,8 +32,9 @@ public sealed class TestDayResult
     /// <summary>The design checks (with safety factor): governing row and whether all pass.</summary>
     public CheckRow? Governing { get; init; }
     public bool ChecksOk { get; init; }
-    /// <summary>αcr of the whole truss under the design load (null when the stability check did not run). Below 3 the truss is
-    /// sensitive to sway; the second-order rows of the check report then decide.</summary>
+    /// <summary>αcr of the whole truss under the design load: from the check report, or for a large model the global αcr of the
+    /// Monte Carlo (null when neither ran or there is no global mode). Below 3 the truss is sensitive to sway; the second-order rows
+    /// of the check report then decide.</summary>
     public double? AlphaCr { get; init; }
     /// <summary>The brief's rules, with the predicted load (5 % value) and the deflection with slip filled in.</summary>
     public List<RequirementCheck> Requirements { get; } = new();
@@ -49,7 +50,7 @@ public static class TestDay
     public static TestDayResult Run(Truss t, Materiaal fallback, AnalysisSettings a, SheetSettings? sheets = null, RobustSettings? r = null)
     {
         sheets ??= new SheetSettings();
-        r ??= new RobustSettings { Samples = 200 };
+        r ??= new RobustSettings { Samples = 200, GlobalBucklingMaxMembers = int.MaxValue };   // one design: worth the wait
         var report = CheckReport.Run(t, fallback, a, sheets);
         if (report.Stability is { Joints: Solver.JointType.SemiRigid } st && r.GlobalBuckling && r.KnownAlphaCrGlobal is null)
         {
@@ -80,7 +81,7 @@ public static class TestDay
             WeakSpot = weak.Key ?? "", WeakMode = weak.Key is not null && rob.WeakModes.TryGetValue(weak.Key, out var md) ? md : "",
             ElasticMm = mid?.ElasticMm ?? 0, WithSlipMm = mid?.WithSlipMm ?? 0, WorstSlipMm = worst?.WithSlipMm ?? 0, WithJointsMm = joints?.WithSlipMm ?? 0,
             LimitMm = t.Eisen?.DoorzakMax ?? mid?.LimitMm ?? 0, DeflectionNode = mid?.Node ?? "",
-            Governing = report.Governing, ChecksOk = report.Ok, AlphaCr = report.Stability?.AlphaCr,
+            Governing = report.Governing, ChecksOk = report.Ok, AlphaCr = report.Stability?.AlphaCr ?? rob.AlphaCrGlobal,
         };
         if (t.Eisen is { } e)
             res.Requirements.AddRange(e.Check(t, rob.P5 > 0 ? rob.P5 : null, mid?.WithSlipMm is double z ? Math.Abs(z) : null));

@@ -30,8 +30,11 @@ public class RobustSettings
     public bool NodeBolts { get; set; } = true;
     /// <summary>Cap every copy at the elastic buckling load of the whole truss (lowest global mode of StabilityCheck, semi-rigid
     /// joints, scaled with the copy's Young's modulus). Members buckling between their nodes are already in the member check, so
-    /// only a global mode counts. Left out above CheckReport.StabilityMaxMembers members (it takes minutes).</summary>
+    /// only a global mode counts. Solved with one element per member (StabilityCheck.AlphaCrGlobal).</summary>
     public bool GlobalBuckling { get; set; } = true;
+    /// <summary>Above this many members global buckling is left out (KUBO 3D, 144 members: about 11 s per design, too slow for the
+    /// robust ranking of 30 designs). TestDay lifts it.</summary>
+    public int GlobalBucklingMaxMembers { get; set; } = 100;
     /// <summary>αcr,global already known for this design (semi-rigid joints, e.g. from the check report), so it is not solved again;
     /// +∞ = no global mode. Null = solve it.</summary>
     public double? KnownAlphaCrGlobal { get; set; }
@@ -169,8 +172,8 @@ public static class Robustness
             {
                 if (!double.IsPositiveInfinity(known)) { res.AlphaCrGlobal = known; lamCr = known * Math.Max(a.SafetyFactor, 1e-9); }
             }
-            else if (t.Members.Count > CheckReport.StabilityMaxMembers)
-                res.Notes.Add($"Global buckling not included: {t.Members.Count} members (it takes minutes); run the stability check separately.");
+            else if (t.Members.Count > r.GlobalBucklingMaxMembers)
+                res.Notes.Add($"Global buckling not included: {t.Members.Count} members (above {r.GlobalBucklingMaxMembers}); run the stability check separately.");
             else
             {
                 try
