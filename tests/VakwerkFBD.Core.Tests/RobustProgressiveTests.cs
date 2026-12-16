@@ -1,0 +1,73 @@
+using VakwerkFBD.Core.Design;
+using VakwerkFBD.Core.Model;
+using Xunit;
+
+namespace VakwerkFBD.Core.Tests;
+
+/// <summary>Monte Carlo with the node bolt in the weakest link and the failure sequence.</summary>
+public class RobustProgressiveTests
+{
+    static RobustSettings R(int n = 60) => new() { Samples = n, Seed = 7 };
+
+    static Truss Driehoek()
+    {
+        var t = new Truss(2);
+        t.AddNode("A", 0, 0); t.AddNode("B", 0.4, 0); t.AddNode("C", 0.2, 0.2);
+        t.AddMember("A", "B"); t.AddMember("B", "C"); t.AddMember("A", "C");
+        t.AddSupport("A", "scharnier"); t.AddSupport("B", "rol-horizontaal");
+        t.Loads["C"] = new Vec3(0, -0.2, 0);
+        foreach (var m in t.Members) t.Profiles[m] = "ST hoek 15x15x1.5";
+        return t;
+    }
+
+    static Truss Vierkant()
+    {
+        // square panel with both diagonals: one degree statically indeterminate
+        var t = new Truss(2);
+        // a tall panel: long, slender diagonals that buckle well before the tension diagonal fails
+        t.AddNode("A", 0, 0); t.AddNode("B", 0.3, 0); t.AddNode("C", 0.3, 0.8); t.AddNode("D", 0, 0.8);
+        foreach (var (a, b) in new[] { ("A", "B"), ("B", "C"), ("C", "D"), ("D", "A"), ("A", "C"), ("B", "D") }) t.AddMember(a, b);
+        t.AddSupport("A", "scharnier"); t.AddSupport("B", "rol-horizontaal");
+        t.AddLoad("C", 0.1, 0, 0);                   // shear on the panel: one diagonal in tension, the other in compression
+        // a strong frame and light diagonals: the compression diagonal buckles first, then the tension diagonal carries the shear
+        foreach (var m in t.Members) t.Profiles[m] = m.Has("A") && m.Has("C") || m.Has("B") && m.Has("D") ? "ST hoek 15x15x1" : "ST hoek 30x30x1.5";
+        return t;
+    }
+
+    [Fact]
+    public void A_determinate_truss_collapses_at_the_first_failure()
+    {
+        var res = Robustness.Run(Driehoek(), Optimizer.Steel, new AnalysisSettings(), new SheetSettings(), R());
+        Assert.Equal(res.FailureKg.Count, res.CollapseKg.Count);
+        for (int i = 0; i < res.FailureKg.Count; i++) Assert.Equal(res.FailureKg[i], res.CollapseKg[i], 9);
+        Assert.NotEmpty(res.Sequences);
+    }
+
+    [Fact]
+    public void An_indeterminate_truss_can_carry_more_after_the_first_member_fails()
+    {
+        // node bolts off here: this test is about the members (the node bolt would end the sequence)
+        var rs = R(); rs.NodeBolts = false;
+        var res = Robustness.Run(Vierkant(), Optimizer.Steel, new AnalysisSettings(), new SheetSettings(), rs);
+        Assert.All(Enumerable.Range(0, res.FailureKg.Count), i => Assert.True(res.CollapseKg[i] >= res.FailureKg[i] - 1e-9));
+        Assert.Contains(Enumerable.Range(0, res.FailureKg.Count), i => res.CollapseKg[i] > res.FailureKg[i] + 1e-6);
+        Assert.True(res.CollapseP50 >= res.P50);
+        Assert.Contains(res.Sequences.Keys, k => k.Contains(" > "));
+        // off: no sequence
+        var r = R(); r.Progressive = false; r.NodeBolts = false;
+        Assert.Empty(Robustness.Run(Vierkant(), Optimizer.Steel, new AnalysisSettings(), new SheetSettings(), r).CollapseKg);
+    }
+
+    [Fact]
+    public void The_node_bolt_counts_in_the_weakest_link()
+    {
+        var a = new AnalysisSettings();
+        a.Connections.BoltFub = 150;                 // a very weak bolt: the node bolt (external force + members) governs somewhere
+        var met = Robustness.Run(Driehoek(), Optimizer.Steel, a, new SheetSettings(), R());
+        var r = R(); r.NodeBolts = false;
+        var zonder = Robustness.Run(Driehoek(), Optimizer.Steel, a, new SheetSettings(), r);
+        for (int i = 0; i < met.FailureKg.Count; i++) Assert.True(met.FailureKg[i] <= zonder.FailureKg[i] + 1e-9);
+        Assert.Contains(met.WeakModes.Values, v => v == "node bolt");
+        Assert.Contains(met.WeakSpots.Keys, k => k.StartsWith("node "));
+    }
+}
