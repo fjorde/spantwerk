@@ -70,4 +70,14 @@ public class RobustProgressiveTests
         Assert.Contains(met.WeakModes.Values, v => v == "node bolt");
         Assert.Contains(met.WeakSpots.Keys, k => k.StartsWith("node "));
     }
+
+    [Fact]
+    public void It_says_when_the_node_bolts_cannot_be_included()
+    {
+        var t = Driehoek();
+        foreach (var m in t.Members) t.Profiles[m] = "ST 2L 15x15x1";          // double angles: no bolted model
+        var res = Robustness.Run(t, Optimizer.Steel, new AnalysisSettings(), new SheetSettings(), R(10));
+        Assert.Contains(res.Notes, n => n.StartsWith("Node bolts not included"));
+        Assert.Empty(Robustness.Run(Driehoek(), Optimizer.Steel, new AnalysisSettings(), new SheetSettings(), R(10)).Notes);
+    }
 }

@@ -70,6 +70,8 @@ public class RobustResult
     public List<double> CollapseKg { get; } = new();
     public double CollapseP5 => Pct(CollapseKg, 0.05);
     public double CollapseP50 => Pct(CollapseKg, 0.50);
+    /// <summary>What was not included and why (e.g. node bolts when the bolted model cannot be made).</summary>
+    public List<string> Notes { get; } = new();
     /// <summary>Failure sequence ("D3 > U2 > ...") -> share of the copies, most frequent first.</summary>
     public Dictionary<string, double> Sequences { get; } = new();
 
@@ -144,6 +146,7 @@ public static class Robustness
         {
             var bm = BoltedAssembly.Plan(t, new BoltSpec(a.Connections.BoltDiameter), a.Connections);
             if (bm.Problems.Count == 0) boutModel = bm;
+            else res.Notes.Add("Node bolts not included: " + string.Join(" ", bm.Problems.Take(3)) + (bm.Problems.Count > 3 ? $" (+{bm.Problems.Count - 3} more)" : ""));
         }
         var volgorde = new string?[r.Samples];
         var instort = new double[r.Samples];

@@ -72,6 +72,8 @@ public static class TestDay
         if (t.Eisen is { } e)
             res.Requirements.AddRange(e.Check(t, rob.P5 > 0 ? rob.P5 : null, mid?.WithSlipMm is double z ? Math.Abs(z) : null));
         res.Notes.AddRange(notes);
+        res.Notes.AddRange(rob.Notes);
+        res.Notes.AddRange(report.Notes);
         if (mid is not null) res.Notes.AddRange(mid.Notes);
         if (rob.P5 > 0 && res.RequiredKg > 0 && rob.P5 < res.RequiredKg)
             res.Notes.Add($"1 in 20 built copies fails below {rob.P5:0} kg, which is less than the {res.RequiredKg:0} kg of the brief.");
