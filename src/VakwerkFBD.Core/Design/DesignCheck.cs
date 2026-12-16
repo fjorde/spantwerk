@@ -256,6 +256,7 @@ public static class DesignCheck
     {
         if (!s.Connections.IncludeMass || t.Members.Count == 0) return 0;
         var mats = t.Members.Select(m => MaterialOf(ProfileOf(t, m), fallback)).GroupBy(x => x.Rho).OrderByDescending(g => g.Count()).First().Key;
-        return Connections.Mass(t, s.Connections, mats);
+        double tp = GussetCheck.Thickness(s.Connections, GussetCheck.PlateMaterial(t, fallback));
+        return Connections.Mass(t, s.Connections, mats, tp);
     }
 }
