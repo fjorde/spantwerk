@@ -1,0 +1,23 @@
+Spantwerk - design, analyse and optimize trusses
+
+This program was made for education (Mechanical Engineering projects, SEM1). It may be used and shared
+freely within the programme.
+
+The calculations are an aid. They do not replace a check by a teacher or structural engineer. Dimensions
+taken from the project booklet are sometimes assumptions (the figures are not to scale): check them in the
+workshop. The makers are not liable for damage caused by the use of this program.
+
+Components used: .NET 8 (MIT), HelixToolkit.Wpf (MIT).
+
+-----------------------------------------------------------------------------------------------------------
+
+Spantwerk - vakwerken ontwerpen, berekenen en optimaliseren
+
+Dit programma is gemaakt voor het onderwijs (projecten Werktuigbouwkunde SEM1). Het mag vrij gebruikt en
+gedeeld worden binnen de opleiding.
+
+De berekeningen zijn een hulpmiddel. Ze vervangen geen controle door een docent of constructeur. Maten uit het
+projectboekje zijn soms aannames (de figuren zijn niet op schaal): controleer ze in de werkplaats. De makers zijn
+niet aansprakelijk voor schade door het gebruik van dit programma.
+
+Gebruikte onderdelen: .NET 8 (MIT), HelixToolkit.Wpf (MIT).

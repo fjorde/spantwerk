@@ -1,0 +1,244 @@
+{
+ "naam": "eisen_fout_KUBO",
+ "model": {
+  "app": "Vakwerk FBD Desktop",
+  "versie": "3.3.0",
+  "dim": 2,
+  "titel": "KUBO dakspant (kas)",
+  "eenheid": "kN",
+  "knopen": {
+   "B0": [
+    0.14499999999999996,
+    1.061,
+    0.0
+   ],
+   "T0": [
+    0.14499999999999996,
+    1.121,
+    0.0
+   ],
+   "B1": [
+    0.475,
+    1.061,
+    0.0
+   ],
+   "T1": [
+    0.475,
+    1.121,
+    0.0
+   ],
+   "B2": [
+    0.725,
+    1.061,
+    0.0
+   ],
+   "T2": [
+    0.725,
+    1.121,
+    0.0
+   ],
+   "B3": [
+    1.055,
+    1.061,
+    0.0
+   ],
+   "T3": [
+    1.055,
+    1.121,
+    0.0
+   ],
+   "V1": [
+    0.14499999999999996,
+    0.0,
+    0.0
+   ],
+   "V2": [
+    1.055,
+    0.0,
+    0.0
+   ],
+   "V3": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "X1": [
+    0.3,
+    0.2,
+    0.0
+   ],
+   "X2": [
+    0.7,
+    0.2,
+    0.0
+   ]
+  },
+  "staven": [
+   [
+    "B0",
+    "B1"
+   ],
+   [
+    "T0",
+    "T1"
+   ],
+   [
+    "B1",
+    "B2"
+   ],
+   [
+    "T1",
+    "T2"
+   ],
+   [
+    "B2",
+    "B3"
+   ],
+   [
+    "T2",
+    "T3"
+   ],
+   [
+    "B0",
+    "T0"
+   ],
+   [
+    "B1",
+    "T1"
+   ],
+   [
+    "B2",
+    "T2"
+   ],
+   [
+    "B3",
+    "T3"
+   ],
+   [
+    "T0",
+    "B1"
+   ],
+   [
+    "B1",
+    "T2"
+   ],
+   [
+    "B2",
+    "T3"
+   ],
+   [
+    "V1",
+    "B0"
+   ],
+   [
+    "V2",
+    "B3"
+   ],
+   [
+    "V3",
+    "B0"
+   ],
+   [
+    "X1",
+    "X2"
+   ]
+  ],
+  "opleggingen": {
+   "V1": "scharnier",
+   "V2": "scharnier",
+   "V3": "scharnier"
+  },
+  "belastingen": {
+   "B1": [
+    0.0,
+    -0.34335000000000004,
+    0.0
+   ],
+   "B2": [
+    0.0,
+    -0.34335000000000004,
+    0.0
+   ]
+  },
+  "profielen": {},
+  "projecteisen": {
+   "project": "KUBO",
+   "titel": "KUBO dakspant (kas)",
+   "opdracht": "Zo licht mogelijke dakspantconstructie die aan twee kanten op de grond steunt en een verwarmingselement (70 kg, ronde houten vorm 250 x 250 mm) draagt. Vrij te houden ruimte 900 x 700 mm, maximaal 1200 mm hoog.",
+   "pallet": {
+    "breedte": 1.2,
+    "diepte": 0.8
+   },
+   "bouwruimte": {
+    "x0": 0.0,
+    "x1": 1.2,
+    "y_max": 1.2
+   },
+   "vrije_ruimtes": [
+    {
+     "naam": "vrije ruimte 900 x 700",
+     "x0": 0.15,
+     "x1": 1.05,
+     "y0": 0.0,
+     "y1": 0.7
+    }
+   ],
+   "cirkels": [
+    {
+     "naam": "verwarmingselement d 250",
+     "x": 0.6,
+     "y": 0.93,
+     "d": 0.25
+    }
+   ],
+   "grondplaten": [
+    {
+     "naam": "grondplaat links (M10)",
+     "x0": 0.0,
+     "x1": 0.25
+    },
+    {
+     "naam": "grondplaat rechts (M10)",
+     "x0": 0.95,
+     "x1": 1.2
+    }
+   ],
+   "lastpunt": {
+    "soort": "buis",
+    "x": 0.6,
+    "dx": 0.125,
+    "y_min": 1.055,
+    "naam": "verwarmingselement (aan de knopen erboven)"
+   },
+   "massa": 70.0,
+   "doorzak_max": 80.0,
+   "max_strook": 0.99,
+   "aannames": [
+    "Hoogte hart verwarmingselement 930 mm: opgemeten uit figuur 5 (niet op schaal).",
+    "Grondplaten 250 mm breed aan beide palletranden (figuur 5: 250 mm)."
+   ]
+  }
+ },
+ "eisen_controle": [
+  [
+   "Bouwruimte",
+   true
+  ],
+  [
+   "Vrije ruimte",
+   false
+  ],
+  [
+   "Opleggingen op de grondplaten",
+   true
+  ],
+  [
+   "Last op het lastpunt",
+   true
+  ],
+  [
+   "Strooklengte",
+   false
+  ]
+ ]
+}
