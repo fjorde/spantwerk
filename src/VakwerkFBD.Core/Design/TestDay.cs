@@ -32,6 +32,9 @@ public sealed class TestDayResult
     /// <summary>The design checks (with safety factor): governing row and whether all pass.</summary>
     public CheckRow? Governing { get; init; }
     public bool ChecksOk { get; init; }
+    /// <summary>αcr of the whole truss under the design load (null when the stability check did not run). Below 3 the truss is
+    /// sensitive to sway; the second-order rows of the check report then decide.</summary>
+    public double? AlphaCr { get; init; }
     /// <summary>The brief's rules, with the predicted load (5 % value) and the deflection with slip filled in.</summary>
     public List<RequirementCheck> Requirements { get; } = new();
     public List<string> Notes { get; } = new();
@@ -72,11 +75,15 @@ public static class TestDay
             WeakSpot = weak.Key ?? "", WeakMode = weak.Key is not null && rob.WeakModes.TryGetValue(weak.Key, out var md) ? md : "",
             ElasticMm = mid?.ElasticMm ?? 0, WithSlipMm = mid?.WithSlipMm ?? 0, WorstSlipMm = worst?.WithSlipMm ?? 0, WithJointsMm = joints?.WithSlipMm ?? 0,
             LimitMm = t.Eisen?.DoorzakMax ?? mid?.LimitMm ?? 0, DeflectionNode = mid?.Node ?? "",
-            Governing = report.Governing, ChecksOk = report.Ok,
+            Governing = report.Governing, ChecksOk = report.Ok, AlphaCr = report.Stability?.AlphaCr,
         };
         if (t.Eisen is { } e)
             res.Requirements.AddRange(e.Check(t, rob.P5 > 0 ? rob.P5 : null, mid?.WithSlipMm is double z ? Math.Abs(z) : null));
         res.Notes.AddRange(notes);
+        if (res.AlphaCr is double acr && acr < 3)
+            res.Notes.Add(acr <= 1
+                ? $"Stability: αcr = {acr:0.00}, the truss buckles as a whole below the design load. Stiffer profiles alone may not help; change the layout (bracing, supports less steep)."
+                : $"Stability: αcr = {acr:0.00} < 3, sensitive to sway; see the second-order rows (Optimizer.Stabilize can strengthen the members).");
         res.Notes.AddRange(rob.Notes);
         res.Notes.AddRange(report.Notes);
         if (mid is not null) res.Notes.AddRange(mid.Notes);
