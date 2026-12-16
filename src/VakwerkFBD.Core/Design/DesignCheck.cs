@@ -22,6 +22,9 @@ public class AnalysisSettings
     public double BetaFor(Member m) => BetaPerMember is not null && BetaPerMember.TryGetValue(m, out var b) ? b : Beta;
     /// <summary>Allowed deflection at the test load [mm] (project rule: failure above 80 mm).</summary>
     public double MaxDeflectionMm { get; set; } = 80;
+    /// <summary>Deflection with bolt slip: also count the elastic flexibility of the bolted member ends (JointStiffness,
+    /// EN 1993-1-8 table 6.11). Off by default; the strength checks never use it.</summary>
+    public bool JointFlexibility { get; set; }
     /// <summary>Check bolts (shear, bearing) at the member ends.</summary>
     public bool CheckConnections { get; set; } = true;
     public ConnectionSettings Connections { get; set; } = new();

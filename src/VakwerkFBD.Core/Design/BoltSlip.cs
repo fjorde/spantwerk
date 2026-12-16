@@ -43,7 +43,7 @@ public static class BoltSlip
     {
         s = s.For(t);
         labels ??= Naming.MemberLabels(t);
-        var ea = DesignCheck.EA(t, fallback);
+        var ea = s.JointFlexibility ? JointStiffness.EA(t, fallback, s.Connections) : DesignCheck.EA(t, fallback);
         double clearance = Math.Max(s.Connections.HoleClearance, 0);
         double slip = 2.0 * Math.Clamp(fraction, 0, 1) * clearance / 1000.0;          // m per member
 

@@ -25,6 +25,8 @@ public sealed class TestDayResult
     public double ElasticMm { get; init; }
     public double WithSlipMm { get; init; }
     public double WorstSlipMm { get; init; }
+    /// <summary>With the bolts centred and the elastic flexibility of the bolted ends as well (JointStiffness) [mm].</summary>
+    public double WithJointsMm { get; init; }
     public double LimitMm { get; init; }
     public string DeflectionNode { get; init; } = "";
     /// <summary>The design checks (with safety factor): governing row and whether all pass.</summary>
@@ -47,7 +49,7 @@ public static class TestDay
         r ??= new RobustSettings { Samples = 200 };
         var report = CheckReport.Run(t, fallback, a, sheets);
         var rob = Robustness.Run(t, fallback, a, sheets, r);
-        SlipDeflectionResult? mid = null, worst = null;
+        SlipDeflectionResult? mid = null, worst = null, joints = null;
         var notes = new List<string>();
         if (t.Loads.Count > 0)
         {
@@ -55,6 +57,9 @@ public static class TestDay
             {
                 mid = BoltSlip.Run(t, fallback, a, 0.5);
                 worst = BoltSlip.Run(t, fallback, a, 1.0);
+                var aj = a.Clone();
+                aj.JointFlexibility = true;
+                joints = BoltSlip.Run(t, fallback, aj, 0.5);
             }
             catch (InvalidOperationException ex) { notes.Add("Deflection: " + ex.Message); }
         }
@@ -65,7 +70,7 @@ public static class TestDay
             P5Kg = rob.P5, P50Kg = rob.P50, CollapseP50Kg = rob.CollapseKg.Count > 0 ? rob.CollapseP50 : rob.P50,
             ChanceBelowLoad = rob.ChanceBelowLoad,
             WeakSpot = weak.Key ?? "", WeakMode = weak.Key is not null && rob.WeakModes.TryGetValue(weak.Key, out var md) ? md : "",
-            ElasticMm = mid?.ElasticMm ?? 0, WithSlipMm = mid?.WithSlipMm ?? 0, WorstSlipMm = worst?.WithSlipMm ?? 0,
+            ElasticMm = mid?.ElasticMm ?? 0, WithSlipMm = mid?.WithSlipMm ?? 0, WorstSlipMm = worst?.WithSlipMm ?? 0, WithJointsMm = joints?.WithSlipMm ?? 0,
             LimitMm = t.Eisen?.DoorzakMax ?? mid?.LimitMm ?? 0, DeflectionNode = mid?.Node ?? "",
             Governing = report.Governing, ChecksOk = report.Ok,
         };

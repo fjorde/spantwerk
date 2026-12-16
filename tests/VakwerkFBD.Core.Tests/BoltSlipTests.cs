@@ -1,6 +1,7 @@
 using VakwerkFBD.Core.Design;
 using VakwerkFBD.Core.Model;
 using VakwerkFBD.Core.Solver;
+using VakwerkFBD.Core.Sterkte;
 using Xunit;
 
 namespace VakwerkFBD.Core.Tests;
@@ -68,5 +69,43 @@ public class BoltSlipTests
         double vw = r.Members.Sum(p => p.n * (p.N * t.Length(p.Member) / ea(p.Member) + p.SlipMm / 1000.0)) * 1000;
         Assert.Equal(r.WithSlipMm, vw, 6);
         Assert.True(r.ExtraMm > 0);
+    }
+}
+
+public class JointStiffnessTests
+{
+    [Fact]
+    public void One_M5_end_follows_table_6_11_and_softens_the_member()
+    {
+        var c = new ConnectionSettings { BoltDiameter = 5, BoltFub = 1000, BoltsPerEnd = 1, EndDistance = 10 };
+        var p = Profielen.Maak("hoek", 15, 15, 1.5, Optimizer.Steel);
+        var mat = Optimizer.Steel;
+        double ks = 16.0 * 25 * 1000 / 16;                                 // 25 000 N/mm
+        double kb = Math.Min(1.25, 0.25 * 10 / 5 + 0.5);                 // 1.0
+        double kt = 1.5 * 1.5 / 16;
+        double kbear = 24 * kb * kt * 5 * mat.Fu;
+        Assert.Equal(1 / (1 / ks + 2 / kbear), JointStiffness.EndStiffness(p, mat, c), 6);
+        var t = new Truss(2);
+        t.AddNode("A", 0, 0); t.AddNode("B", 0.4, 0);
+        t.AddMember("A", "B");
+        t.Profiles[t.Members[0]] = p.Naam;
+        double ea = DesignCheck.EA(t, mat)(t.Members[0]), eaj = JointStiffness.EA(t, mat, c)(t.Members[0]);
+        Assert.Equal(0.4 / (0.4 / ea + 2 / JointStiffness.EndStiffness(p, mat, c)), eaj, 9);
+        Assert.True(eaj < ea);
+    }
+
+    [Fact]
+    public void Joint_flexibility_adds_deflection()
+    {
+        var t = new Truss(2);
+        t.AddNode("A", 0, 0); t.AddNode("B", 0.4, 0); t.AddNode("C", 0.2, 0.2);
+        t.AddMember("A", "B"); t.AddMember("B", "C"); t.AddMember("A", "C");
+        t.AddSupport("A", "scharnier"); t.AddSupport("B", "rol-horizontaal");
+        t.Loads["C"] = new Vec3(0, -0.5, 0);
+        foreach (var m in t.Members) t.Profiles[m] = "ST hoek 15x15x1.5";
+        var a = new AnalysisSettings();
+        double zonder = Math.Abs(BoltSlip.Run(t, Optimizer.Steel, a).WithSlipMm);
+        a.JointFlexibility = true;
+        Assert.True(Math.Abs(BoltSlip.Run(t, Optimizer.Steel, a).WithSlipMm) > zonder);
     }
 }
