@@ -1,4 +1,5 @@
 using VakwerkFBD.Core.Design;
+using VakwerkFBD.Core.Project;
 using VakwerkFBD.Core.Model;
 using VakwerkFBD.Core.Solver;
 using VakwerkFBD.Core.Sterkte;
@@ -107,5 +108,29 @@ public class JointStiffnessTests
         double zonder = Math.Abs(BoltSlip.Run(t, Optimizer.Steel, a).WithSlipMm);
         a.JointFlexibility = true;
         Assert.True(Math.Abs(BoltSlip.Run(t, Optimizer.Steel, a).WithSlipMm) > zonder);
+    }
+}
+
+/// <summary>Regression: on the KUBO design with angles only, changing all slip states at once swung to and fro and stopped on
+/// a mechanism (107 m of deflection in the worst case). One change per step settles.</summary>
+public class SlipSettlesTests
+{
+    [Fact]
+    public void KUBO_angles_only_settles_and_worst_case_is_about_twice_the_centred_case()
+    {
+        var e = Requirements.Default("KUBO");
+        var t = DesignGenerator.Layouts(e, 1)[0].Model;
+        t.Eisen = e.Clone();
+        var a = new AnalysisSettings();
+        var opt = Optimizer.Run(t, Optimizer.Steel, a, new OptimizerSettings { Shapes = new() { "strip", "hoek" } });
+        var mid = BoltSlip.Run(opt.Model, Optimizer.Steel, a, 0.5);
+        var worst = BoltSlip.Run(opt.Model, Optimizer.Steel, a, 1.0);
+        Assert.DoesNotContain(mid.Notes, n => n.Contains("did not settle"));
+        Assert.DoesNotContain(worst.Notes, n => n.Contains("did not settle"));
+        Assert.True(Math.Abs(worst.WithSlipMm) < 100, $"worst {worst.WithSlipMm}");
+        Assert.InRange(Math.Abs(worst.WithSlipMm) / Math.Abs(mid.WithSlipMm), 1.5, 2.5);
+        // every slack member really floats: its gap is within the clearance
+        double e1 = 2 * 1.0 * a.Connections.HoleClearance;
+        Assert.All(worst.Members, p => Assert.True(Math.Abs(p.SlipMm) <= e1 + 1e-6, $"{p.Label} {p.SlipMm}"));
     }
 }
