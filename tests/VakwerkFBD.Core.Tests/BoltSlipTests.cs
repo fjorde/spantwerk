@@ -133,4 +133,18 @@ public class SlipSettlesTests
         double e1 = 2 * 1.0 * a.Connections.HoleClearance;
         Assert.All(worst.Members, p => Assert.True(Math.Abs(p.SlipMm) <= e1 + 1e-6, $"{p.Label} {p.SlipMm}"));
     }
+
+    [Fact]
+    public void Statically_determinate_3D_truss_with_slack_members_is_not_a_mechanism()
+    {
+        var e = Requirements.Default("Octatube");
+        var t = DesignGenerator.Layouts(e, 1, true)[0].Model;
+        t.Eisen = e.Clone();
+        var a = new AnalysisSettings();
+        var opt = Optimizer.Run(t, Optimizer.Steel, a, new OptimizerSettings());
+        Assert.Equal(0, opt.Model.GetDeterminacy().Degree);
+        var b = BoltSlip.Run(opt.Model, Optimizer.Steel, a, 0.5);      // threw "Mechanism" before
+        Assert.True(Math.Abs(b.WithSlipMm) > Math.Abs(b.ElasticMm));
+        Assert.True(Math.Abs(b.WithSlipMm) < 80);
+    }
 }

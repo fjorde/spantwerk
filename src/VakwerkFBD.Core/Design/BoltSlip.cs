@@ -63,7 +63,9 @@ public static class BoltSlip
 
         // active set per member: +1 slipped open (tension), -1 slipped closed (compression), 0 slack (the bolts float in their
         // holes, no force; a very soft spring keeps the stiffness matrix regular)
-        const double Soft = 1e-6;
+        // In a statically determinate truss every member is needed for stability; there 1e-6 counts as zero for the solver, so the
+        // factor is raised (up to 1 %) only when the solve finds a mechanism.
+        double soft = 1e-6;
         var state = t.Members.ToDictionary(m => m, m => Sgn(elastic.Forces.GetValueOrDefault(m), thresholdKN));
         TrussResult res = elastic;
         var N = new Dictionary<Member, double>(elastic.Forces);
@@ -79,7 +81,6 @@ public static class BoltSlip
         double bestViol = double.PositiveInfinity;
         for (; it < maxIt; it++)
         {
-            Func<Member, double> eaIt = m => state[m] == 0 ? ea(m) * Soft : ea(m);
             var l2 = new Dictionary<string, Vec3>(loads);
             void Add2(string n, Vec3 v) => l2[n] = l2.TryGetValue(n, out var o) ? o + v : v;
             foreach (var m in t.Members)
@@ -90,7 +91,12 @@ public static class BoltSlip
                 Add2(m.A, u * (-k * e));
                 Add2(m.B, u * (k * e));
             }
-            res = TrussSolver.SolveStiffness(With(t, l2), eaIt);
+            var tl = With(t, l2);
+            while (true)
+            {
+                try { res = TrussSolver.SolveStiffness(tl, m => state[m] == 0 ? ea(m) * soft : ea(m)); break; }
+                catch (InvalidOperationException) when (soft < 1e-2 && state.Values.Any(v => v == 0)) { soft *= 10; }
+            }
             Member? flip = null;
             int flipTo = 0;
             double viol = 0;
@@ -133,6 +139,7 @@ public static class BoltSlip
             : "the slip states did not settle; the result is approximate");
         int slack = state.Values.Count(v => v == 0);
         if (slack > 0) result.Notes.Add($"{slack} member(s) carry no force: their bolts float in the holes");
+        if (soft > 1e-6) result.Notes.Add($"slack members kept at {soft * 100:0.#####} % of their stiffness, else the truss is a mechanism in the slip model");
         if (clearance <= 0) result.Notes.Add("hole clearance is 0: no slip");
         if (t.Dim == 3) result.Notes.Add("3D: slip is taken along every member axis only");
 
