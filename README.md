@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🏗️ Spantwerk
+# Spantwerk
 
 **Vakwerken ontwerpen, berekenen en optimaliseren — voor Windows.**
 <br>
@@ -10,9 +10,9 @@
 [![Downloads](https://img.shields.io/github/downloads/fjorde/spantwerk/total?label=downloads&color=0969da)](../../releases)
 ![Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
 
-### [⬇️ Download Spantwerk](../../releases/latest)
+### [Download Spantwerk](../../releases/latest)
 
-[Nederlands](#-nederlands) · [English](#-english)
+[Nederlands](#nederlands) · [English](#english)
 
 <br>
 
@@ -22,20 +22,20 @@
 
 ---
 
-## 🇳🇱 Nederlands
+## Nederlands
 
 ### Wat kan Spantwerk?
 
 | | |
 |---|---|
-| ✏️ **Tekenen** | Knopen en staven plaatsen, met een selectievak meerdere tegelijk kiezen, verslepen en verwijderen. |
-| 📐 **Berekenen** | Krachten in elke staaf met de stijfheidsmethode, met een controle per staaf en een kleurschaal voor de relatieve belasting. |
-| ✅ **Eisen toetsen** | Bouwruimte, vrij te houden ruimte, opleggingen, lastpunt en strooklengte worden automatisch gecontroleerd. |
-| ⚙️ **Optimaliseren** | Profielen kiezen en het ontwerp optimaliseren, met hulpmiddelen als auto-staven en symmetrie. |
-| 🔴 **Fouten zien** | Fouten worden rood gemarkeerd in de tekening: staven door de vrije ruimte, staven die niet voldoen, losse knopen, een last op de verkeerde plek. |
-| 🧩 **Mechanismen opsporen** | Lukt de berekening niet, dan ziet u welke knopen nog kunnen bewegen. |
-| 🔄 **Automatische updates** | Spantwerk controleert bij het opstarten op een nieuwe versie. |
-| 🌐 **Tweetalig** | Volledig in het Nederlands of het Engels. |
+| **Tekenen** | Knopen en staven plaatsen, met een selectievak meerdere tegelijk kiezen, verslepen en verwijderen. |
+| **Berekenen** | Krachten in elke staaf met de stijfheidsmethode, met een controle per staaf en een kleurschaal voor de relatieve belasting. |
+| **Eisen toetsen** | Bouwruimte, vrij te houden ruimte, opleggingen, lastpunt en strooklengte worden automatisch gecontroleerd. |
+| **Optimaliseren** | Profielen kiezen en het ontwerp optimaliseren, met hulpmiddelen als auto-staven en symmetrie. |
+| **Fouten zien** | Fouten worden rood gemarkeerd in de tekening: staven door de vrije ruimte, staven die niet voldoen, losse knopen, een last op de verkeerde plek. |
+| **Mechanismen opsporen** | Lukt de berekening niet, dan ziet u welke knopen nog kunnen bewegen. |
+| **Automatische updates** | Spantwerk controleert bij het opstarten op een nieuwe versie. |
+| **Tweetalig** | Volledig in het Nederlands of het Engels. |
 
 ### Installeren
 
@@ -56,20 +56,20 @@ Wat er nieuw is per versie staat bij de [releases](../../releases).
 
 ---
 
-## 🇬🇧 English
+## English
 
 ### What can Spantwerk do?
 
 | | |
 |---|---|
-| ✏️ **Draw** | Place nodes and members; drag a selection box to pick several, move or delete them. |
-| 📐 **Analyse** | Forces in every member using the stiffness method, with a check per member and a colour scale for relative load. |
-| ✅ **Check requirements** | Building envelope, free space, supports, load point and strip length are checked automatically. |
-| ⚙️ **Optimize** | Choose profiles and optimize the design, with helpers such as auto-members and symmetry. |
-| 🔴 **See errors** | Errors are marked in red in the drawing: members through the free space, members that fail their check, loose nodes, a load at the wrong place. |
-| 🧩 **Find mechanisms** | When solving fails, the nodes that can still move are shown. |
-| 🔄 **Automatic updates** | Spantwerk checks for a new version when it starts. |
-| 🌐 **Bilingual** | Fully in Dutch or English. |
+| **Draw** | Place nodes and members; drag a selection box to pick several, move or delete them. |
+| **Analyse** | Forces in every member using the stiffness method, with a check per member and a colour scale for relative load. |
+| **Check requirements** | Building envelope, free space, supports, load point and strip length are checked automatically. |
+| **Optimize** | Choose profiles and optimize the design, with helpers such as auto-members and symmetry. |
+| **See errors** | Errors are marked in red in the drawing: members through the free space, members that fail their check, loose nodes, a load at the wrong place. |
+| **Find mechanisms** | When solving fails, the nodes that can still move are shown. |
+| **Automatic updates** | Spantwerk checks for a new version when it starts. |
+| **Bilingual** | Fully in Dutch or English. |
 
 ### Install
 
