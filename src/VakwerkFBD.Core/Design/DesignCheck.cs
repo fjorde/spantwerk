@@ -26,10 +26,10 @@ public class AnalysisSettings
     /// EN 1993-1-8 table 6.11). Off by default; the strength checks never use it.</summary>
     public bool JointFlexibility { get; set; }
     /// <summary>Design allowance for imperfect joints [mm]: compression members are checked as if the force enters this far off
-    /// the axis (extra bending about the weak axis, as <see cref="StaafToets.Toets"/> extraExc). 0 = none, as the Python version.
-    /// The Monte Carlo (RobustSettings.JointEccentricity, 0 to 2 mm) shows that small sheet profiles lose a lot of buckling
-    /// capacity this way; about 1 mm here lifts its P5 to the required load. Not an EN rule: a project choice.</summary>
-    public double JointEccentricityMm { get; set; }
+    /// the axis (extra bending about the weak axis, as <see cref="StaafToets.Toets"/> extraExc). Default 1 mm (project choice):
+    /// the Monte Carlo (RobustSettings.JointEccentricity, 0 to 2 mm) shows that small sheet profiles lose a lot of buckling
+    /// capacity this way, and 1 mm lifts its P5 to the required load. 0 = none, as the Python version. Not an EN rule.</summary>
+    public double JointEccentricityMm { get; set; } = 1.0;
     /// <summary>Check bolts (shear, bearing) at the member ends.</summary>
     public bool CheckConnections { get; set; } = true;
     public ConnectionSettings Connections { get; set; } = new();

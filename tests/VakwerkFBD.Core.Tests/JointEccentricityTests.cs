@@ -17,7 +17,7 @@ public class JointEccentricityTests
         t.AddSupport("A", "scharnier"); t.AddSupport("B", "rol-horizontaal");
         t.Loads["C"] = new Vec3(0, -0.5, 0);
         foreach (var m in t.Members) t.Profiles[m] = "ST hoek 15x15x1.5";
-        var d0 = DesignCheck.Run(t, Optimizer.Steel, new AnalysisSettings());
+        var d0 = DesignCheck.Run(t, Optimizer.Steel, new AnalysisSettings { JointEccentricityMm = 0 });
         var d1 = DesignCheck.Run(t, Optimizer.Steel, new AnalysisSettings { JointEccentricityMm = 1.0 });
         foreach (var m in t.Members)
         {

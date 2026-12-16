@@ -659,7 +659,7 @@ public class RobustnessTests
     public void Monte_Carlo_gives_a_repeatable_spread_and_weak_spots()
     {
         var e = Requirements.Default("KUBO");
-        var a = new AnalysisSettings();
+        var a = new AnalysisSettings { JointEccentricityMm = 0 };      // nominal without the joint allowance: copies without scatter equal it
         var o = new OptimizerSettings();
         var best = DesignGenerator.Run(e, Optimizer.Steel, a, o, 1, default, null)[0];
         var r = new RobustSettings { Samples = 200 };
