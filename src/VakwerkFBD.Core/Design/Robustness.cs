@@ -141,6 +141,9 @@ public static class Robustness
             double lam = double.PositiveInfinity;
             string? zwak = null, mode = null;
             var gat = (Materiaal mat) => StaafToets.GatStandaard(mat);
+            // gusset plate in the most used metal of this sample (so its strength varies with the sheet it is cut from)
+            var plaatMat = a.CheckConnections && a.Connections.GussetPlates && prof.Count > 0
+                ? prof.Values.Select(v => v.m).GroupBy(x => x.IsAlu).OrderByDescending(g => g.Count()).First().First() : null;
             foreach (var m in t.Members)
             {
                 double na = opgelost.Forces.TryGetValue(m, out var x) ? x : 0;
@@ -160,6 +163,11 @@ public static class Robustness
                     {
                         double sc = Splice.Capacity(sp, p, mat, a.Connections).cap * q;
                         if (sc < cap) { cap = sc; md = "splice"; }
+                    }
+                    if (plaatMat is not null && GussetCheck.ForMember(tb, m, p, plaatMat, a.Connections, Math.Sign(na)) is { } g)
+                    {
+                        double gc = g.Capacity * q;
+                        if (gc < cap) { cap = gc; md = "gusset"; }
                     }
                 }
                 double l = Math.Max(0, (cap - Math.Sign(na) * ns) / (Math.Abs(na) * dyn));
