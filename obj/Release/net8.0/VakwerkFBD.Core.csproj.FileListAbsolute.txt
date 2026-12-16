@@ -1,0 +1,9 @@
+C:\Users\njord\Downloads\Spantwerk_4.2_fase2\Spantwerk\src\VakwerkFBD.Core\bin\Release\net8.0\VakwerkFBD.Core.deps.json
+C:\Users\njord\Downloads\Spantwerk_4.2_fase2\Spantwerk\src\VakwerkFBD.Core\bin\Release\net8.0\VakwerkFBD.Core.dll
+C:\Users\njord\Downloads\Spantwerk_4.2_fase2\Spantwerk\src\VakwerkFBD.Core\obj\Release\net8.0\VakwerkFBD.Core.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\njord\Downloads\Spantwerk_4.2_fase2\Spantwerk\src\VakwerkFBD.Core\obj\Release\net8.0\VakwerkFBD.Core.AssemblyInfoInputs.cache
+C:\Users\njord\Downloads\Spantwerk_4.2_fase2\Spantwerk\src\VakwerkFBD.Core\obj\Release\net8.0\VakwerkFBD.Core.AssemblyInfo.cs
+C:\Users\njord\Downloads\Spantwerk_4.2_fase2\Spantwerk\src\VakwerkFBD.Core\obj\Release\net8.0\VakwerkFBD.Core.csproj.CoreCompileInputs.cache
+C:\Users\njord\Downloads\Spantwerk_4.2_fase2\Spantwerk\src\VakwerkFBD.Core\obj\Release\net8.0\VakwerkFBD.Core.dll
+C:\Users\njord\Downloads\Spantwerk_4.2_fase2\Spantwerk\src\VakwerkFBD.Core\obj\Release\net8.0\refint\VakwerkFBD.Core.dll
+C:\Users\njord\Downloads\Spantwerk_4.2_fase2\Spantwerk\src\VakwerkFBD.Core\obj\Release\net8.0\ref\VakwerkFBD.Core.dll

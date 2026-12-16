@@ -1,0 +1,610 @@
+﻿using VakwerkFBD.Core.Model;
+using VakwerkFBD.Core.Project;
+using VakwerkFBD.Core.Solver;
+using VakwerkFBD.Core.Sterkte;
+
+namespace VakwerkFBD.Core.Design;
+
+/// <summary>Settings for the lightest-design optimizer.</summary>
+public class OptimizerSettings
+{
+    public bool UseSteel { get; set; } = true;
+    public bool UseAluminium { get; set; } = true;
+    /// <summary>Allowed shapes: strip, hoek (L), U, koker (box), 2L, 2U.</summary>
+    public HashSet<string> Shapes { get; set; } = new() { "strip", "hoek", "U", "koker", "2L", "2U" };
+    /// <summary>Default thickness for profiles you assign by hand [mm].</summary>
+    public double Thickness { get; set; } = 1.5;
+    /// <summary>Thicknesses the steel sheet can be ordered in (booklet: DC01 1 or 1.5 mm). The whole steel sheet has one thickness,
+    /// so the optimizer tries each and keeps the lightest valid combination.</summary>
+    public double[] SteelThicknesses { get; set; } = { 1.0, 1.5 };
+    /// <summary>Thicknesses of the aluminium sheet (booklet: 1050A 1, 1.5 or 2 mm).</summary>
+    public double[] AluThicknesses { get; set; } = { 1.0, 1.5, 2.0 };
+    public double MinSize { get; set; } = 10;
+    public double MaxSize { get; set; } = 60;
+    public double Step { get; set; } = 5;
+    /// <summary>Up to this size [mm] the sizes go in steps of 1 mm (a 12 x 12 angle already takes an M4 bolt; 15 x 15 is 25 % heavier).</summary>
+    public double FineUpTo { get; set; } = 20;
+    /// <summary>Try the design with 1 bolt per member end first (a true hinge); keep it when every joint is strong enough.</summary>
+    public bool SingleBoltIfPossible { get; set; } = true;
+    /// <summary>Maximum utilisation (with safety factor) a member may have.</summary>
+    public double MaxUtil { get; set; } = 1.0;
+    /// <summary>Keep the design within the available sheets (moves members to the other material if a sheet is full).</summary>
+    public bool RespectSheets { get; set; } = true;
+    public int Iterations { get; set; } = 6;
+    /// <summary>Most members the sheet repair may move to the other metal (0 = no limit).</summary>
+    public int MaxSheetMoves { get; set; }
+    /// <summary>Most different profiles in one design (0 = no limit): fewer sizes to cut, fold and keep apart in the workshop.</summary>
+    public int MaxProfileTypes { get; set; } = 4;
+    public SheetSettings Sheets { get; set; } = new();
+    /// <summary>The design must contain both steel and aluminium members (also switched on by the project: KUBO).</summary>
+    public bool RequireBothMetals { get; set; }
+    /// <summary>Fewest members of each metal when both metals are required.</summary>
+    public int MinMembersPerMetal { get; set; } = 2;
+    /// <summary>When both metals are required: smallest share of the total member length in each metal (0.3 = 30 %).</summary>
+    public double MinMetalShare { get; set; } = 0.3;
+
+    public OptimizerSettings Clone()
+    {
+        var c = (OptimizerSettings)MemberwiseClone();
+        c.Shapes = new HashSet<string>(Shapes);
+        c.Sheets = Sheets.Clone();
+        c.SteelThicknesses = (double[])SteelThicknesses.Clone();
+        c.AluThicknesses = (double[])AluThicknesses.Clone();
+        return c;
+    }
+}
+
+public record Candidate(Profiel Profile, Materiaal Material, double MassPerM);
+
+/// <summary>A member that was given the other metal by the optimizer.</summary>
+public sealed record MetalMove(string Label, bool ToAlu, bool ForSheets);
+
+public class OptimizerResult
+{
+    internal void Warn(string s) { Log.Add(s); Warnings.Add(s); }
+
+    /// <summary>Writes the moves as one log line per kind (instead of a line per member).</summary>
+    internal void LogMoves()
+    {
+        foreach (var g in Moves.GroupBy(x => (x.ToAlu, x.ForSheets)))
+            Log.Add($"{g.Count()} member(s) moved to {(g.Key.ToAlu ? "aluminium" : "steel")} " +
+                    (g.Key.ForSheets ? "to fit the sheets" : "because the project must use both metals") + ": " + string.Join(", ", g.Select(x => x.Label)) + ".");
+    }
+
+    public Truss Model { get; init; } = null!;
+    public DesignResult? Design { get; set; }
+    public NestingResult? Nesting { get; set; }
+    public List<string> Log { get; } = new();
+    /// <summary>The problems among the log lines (also in <see cref="Log"/>): shown as warnings.</summary>
+    public List<string> Warnings { get; } = new();
+    /// <summary>Members the optimizer gave the other metal: to fit the sheets, or because the project needs both metals.</summary>
+    public List<MetalMove> Moves { get; } = new();
+    /// <summary>1 or 2 bolts per member end compared: chosen number and the mass of both designs [kg] (null = not compared).</summary>
+    public (int Chosen, int More, double MassOne, double MassMore)? BoltChoice { get; set; }
+    /// <summary>Number of sheet-thickness combinations compared.</summary>
+    public int ThicknessCombos { get; set; }
+    public List<Member> NoSolution { get; } = new();
+    /// <summary>Chosen sheet thicknesses [mm] (0 = metal not used).</summary>
+    public double SteelThickness { get; set; }
+    public double AluThickness { get; set; }
+    /// <summary>The design had to fit on the available sheets (optimizer setting).</summary>
+    public bool SheetsRequired { get; set; }
+    public bool FitsSheets => Nesting?.Fits ?? true;
+    /// <summary>The design had to use both steel and aluminium (project requirement, e.g. KUBO).</summary>
+    public bool BothMetalsRequired { get; set; }
+    public bool UsesSteel => Design?.Members.Any(m => m.Material is { IsAlu: false }) == true;
+    public bool UsesAluminium => Design?.Members.Any(m => m.Material is { IsAlu: true }) == true;
+    /// <summary>Required smallest share of the member length per metal (with BothMetalsRequired).</summary>
+    public double MinMetalShare { get; set; }
+    /// <summary>Share of the total member length in steel (0..1).</summary>
+    public double SteelShare
+    {
+        get
+        {
+            if (Design is null) return 0;
+            double s = Design.Members.Where(m => m.Material is { IsAlu: false }).Sum(m => m.L), tot = Design.Members.Where(m => m.Material is not null).Sum(m => m.L);
+            return tot > 0 ? s / tot : 0;
+        }
+    }
+    public bool MetalsOk => !BothMetalsRequired || (UsesSteel && UsesAluminium && Math.Min(SteelShare, 1 - SteelShare) >= MinMetalShare - 0.02);
+    /// <summary>All load combinations (only when the model has load cases): strength per combination and deflection.</summary>
+    public EnvelopeResult? Envelope { get; set; }
+    public bool CombinationsOk => Envelope?.Ok ?? true;
+    public bool Valid => Design is not null && NoSolution.Count == 0 && Design.StrengthOk && (!SheetsRequired || FitsSheets) && MetalsOk && CombinationsOk;
+    public int Iterations { get; set; }
+    public int Candidates { get; set; }
+}
+
+/// <summary>Finds the lightest manufacturable profile for every member: it compares steel and aluminium and all
+/// shapes (flat strip, L, U, box, 2L, 2U) and sizes, re-analyses with the new stiffness and self-weight until the
+/// choice is stable, and then makes the design fit on the available sheets.</summary>
+public static class Optimizer
+{
+    public static Materiaal Steel => Materialen.Get(Materialen.StaalProject);
+    public static Materiaal Aluminium => Materialen.Get(Materialen.AluProject);
+
+    static IEnumerable<double> Range(double a, double b, double st)
+    {
+        for (double x = a; x <= b + 1e-9; x += st) yield return Math.Round(x, 3);
+    }
+
+    /// <summary>Candidates with one thickness per metal (0 = that metal is not used). Without arguments: the first allowed thickness.</summary>
+    public static List<Candidate> Candidates(OptimizerSettings o, double? steelT = null, double? aluT = null)
+    {
+        var mats = new List<(Materiaal mat, double t)>();
+        double ts = steelT ?? (o.SteelThicknesses.Length > 0 ? o.SteelThicknesses[0] : o.Thickness);
+        double ta = aluT ?? (o.AluThicknesses.Length > 0 ? o.AluThicknesses[0] : o.Thickness);
+        if (o.UseSteel && ts > 0) mats.Add((Steel, ts));
+        if (o.UseAluminium && ta > 0) mats.Add((Aluminium, ta));
+        var uit = new List<Candidate>();
+        foreach (var (mat, t) in mats)
+        {
+            double st = Math.Max(o.Step, 1), van = Math.Max(o.MinSize, 4 * t);
+            // heights: 1 mm steps up to FineUpTo, then the normal step; widths of U / box / 2U: the normal steps only (keeps the list short)
+            var grof = Range(van, o.MaxSize, st).ToList();
+            var sizes = Range(van, Math.Min(o.FineUpTo, o.MaxSize), 1).Concat(grof).Distinct().OrderBy(x => x).ToList();
+            var (_, sheetW, _) = o.Sheets.For(mat.IsAlu);
+            var ps = new List<Profiel>();
+            foreach (var h in sizes)
+            {
+                if (o.Shapes.Contains("strip")) ps.Add(Profielen.Maak("strip", h, h, t, mat));
+                if (o.Shapes.Contains("hoek")) ps.Add(Profielen.Maak("hoek", h, h, t, mat));
+                if (o.Shapes.Contains("2L") && h <= 45) ps.Add(Profielen.Maak("2L", h, h, t, mat));
+                foreach (var b in grof.Append(h).Distinct().Where(b => b <= h))
+                {
+                    if (o.Shapes.Contains("koker") && h > 2 * t + 2 && b > 2 * t + 2) ps.Add(Profielen.Maak("koker", h, b, t, mat));
+                    if (o.Shapes.Contains("U") && b <= 35) ps.Add(Profielen.Maak("U", h, b, t, mat));
+                    if (o.Shapes.Contains("2U") && b <= 30 && h <= 50) ps.Add(Profielen.Maak("2U", h, b, t, mat));
+                }
+            }
+            foreach (var p in ps.Where(p => p.Strook <= sheetW + 1e-9).GroupBy(p => p.Naam).Select(g => g.First()))
+                uit.Add(new Candidate(p, mat, p.A * 1e-6 * mat.Rho));
+        }
+        return uit.OrderBy(c => c.MassPerM).ThenBy(c => c.Profile.Naam, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>True if candidate c can carry N [kN] over length L [m] with the safety factor.</summary>
+    public static bool Fits(Candidate c, double N, double L, AnalysisSettings a, double maxUtil, SheetSettings? sheets = null)
+    {
+        if (!Manufacture.FaceOk(c.Profile, a.Connections)) return false;          // the bolts must fit in the flat face
+        if (sheets is not null && c.Profile.Project && Splice.Plan(c.Profile, L * 1000, sheets, a.Connections) is SplicePlan sp
+            && Math.Abs(N) * a.SafetyFactor > maxUtil * Splice.Capacity(sp, c.Profile, c.Material, a.Connections).cap) return false;
+        var gat = StaafToets.GatStandaard(c.Material);
+        var chk = StaafToets.Toets(c.Profile, c.Material, N * a.SafetyFactor, L, a.Beta, gat, a.Connections.BoltsPerEnd, a.Connections.BoltDiameter);
+        if (!(chk.Util <= maxUtil && chk.LamOk && chk.Toegestaan)) return false;
+        if (!a.CheckConnections) return true;
+        var con = Connections.EndCapacity(c.Profile, c.Material, a.Connections);
+        return Math.Abs(N) * a.SafetyFactor <= maxUtil * con.Capacity;
+    }
+
+    /// <summary>Member forces of one loading: applied loads × dynamic factor + self-weight × its factor (no safety factor).</summary>
+    static Dictionary<Member, double> Forces(Truss t, Materiaal fallback, AnalysisSettings a)
+    {
+        var ea = DesignCheck.EA(t, fallback);
+        var applied = DesignCheck.Solve(t, ea);
+        var N = applied.Forces.ToDictionary(kv => kv.Key, kv => kv.Value * a.DynamicFactor);
+        if (a.IncludeSelfWeight)
+        {
+            var sl = DesignCheck.SelfWeightLoads(t, fallback, DesignCheck.MassConnections(t, fallback, a));
+            if (sl.Count > 0)
+            {
+                var c = t.Clone();
+                c.Loads.Clear();
+                foreach (var kv in sl) c.AddLoad(kv.Key, kv.Value.X, kv.Value.Y, kv.Value.Z);
+                foreach (var kv in TrussSolver.SolveStiffness(c, ea).Forces)
+                    N[kv.Key] = (N.TryGetValue(kv.Key, out var v) ? v : 0) + a.SelfWeightFactor * kv.Value;
+            }
+        }
+        return N;
+    }
+
+    /// <summary>Design forces of every member: the largest tension and the largest compression over the booklet test
+    /// (× safety factor) and every strength combination of the model's load cases.</summary>
+    sealed class Krachten
+    {
+        public readonly Dictionary<Member, (double t, double c)> D = new();
+        public AnalysisSettings A1 = null!;                       // the settings with safety factor 1 (forces are design values)
+
+        public void Voeg(Member m, double nEd)
+        {
+            var (t, c) = D.TryGetValue(m, out var x) ? x : (0.0, 0.0);
+            D[m] = (Math.Max(t, nEd), Math.Min(c, nEd));
+        }
+
+        /// <summary>The candidate carries both the governing tension and the governing compression of the member.</summary>
+        public bool Fits(Candidate c, Member m, double L, double maxUtil, SheetSettings? sheets)
+        {
+            var (nt, nc) = D.TryGetValue(m, out var x) ? x : (0.0, 0.0);
+            bool trek = nt > 1e-12, druk = nc < -1e-12;
+            if (trek && !Optimizer.Fits(c, nt, L, A1, maxUtil, sheets)) return false;
+            if (druk && !Optimizer.Fits(c, nc, L, A1, maxUtil, sheets)) return false;
+            return trek || druk || Optimizer.Fits(c, 0, L, A1, maxUtil, sheets);
+        }
+    }
+
+    static Krachten DesignForces(Truss t, Materiaal fallback, AnalysisSettings a)
+    {
+        var k = new Krachten { A1 = a.Clone() };
+        k.A1.SafetyFactor = 1.0;
+        foreach (var kv in Forces(t, fallback, a)) k.Voeg(kv.Key, kv.Value * a.SafetyFactor);
+        if (LoadSet.Of(t) is { HasCases: true } set)
+            foreach (var c in set.Combinations(t, a.SafetyFactor).Where(c => c.Uls && !c.Booklet))
+                foreach (var kv in Forces(LoadSet.Loaded(t, c), fallback, LoadSet.SettingsFor(a, c))) k.Voeg(kv.Key, kv.Value);
+        return k;
+    }
+
+    /// <summary>Candidate lists for every combination of steel and aluminium sheet thickness.</summary>
+    public static List<(double steel, double alu, List<Candidate> cands)> ThicknessCombos(OptimizerSettings o)
+    {
+        var st = o.UseSteel && o.SteelThicknesses.Length > 0 ? o.SteelThicknesses : new[] { 0.0 };
+        var al = o.UseAluminium && o.AluThicknesses.Length > 0 ? o.AluThicknesses : new[] { 0.0 };
+        var uit = new List<(double, double, List<Candidate>)>();
+        foreach (var s in st)
+            foreach (var a in al)
+            {
+                var c = Candidates(o, s, a);
+                if (c.Count > 0) uit.Add((s, a, c));
+            }
+        return uit;
+    }
+
+    /// <summary>Lightest design: one thickness per sheet (steel and aluminium), every combination is tried
+    /// and the lightest valid one is kept. Pass <paramref name="candidates"/> to use one fixed list instead.</summary>
+    public static OptimizerResult Run(Truss t, Materiaal fallback, AnalysisSettings a, OptimizerSettings o,
+                                      CancellationToken ct = default, IProgress<string>? progress = null, List<Candidate>? candidates = null,
+                                      List<(double steel, double alu, List<Candidate> cands)>? combos = null)
+    {
+        // 1 or 2 bolts per member end: 1 bolt saves the bolts (a quarter of the mass of a light truss), but an angle on one bolt is
+        // loaded more off-centre and can need a bigger profile - so both are optimized and the lighter valid design is kept
+        if (o.SingleBoltIfPossible && t.BoltsPerEnd() is null && a.Connections.BoltsPerEnd > 1)
+        {
+            var t1 = t.Clone();
+            t1.SetBoltsPerEnd(1);
+            var t2 = t.Clone();
+            t2.SetBoltsPerEnd(a.Connections.BoltsPerEnd);
+            var r1 = Run(t1, fallback, a, o, ct, progress, candidates, combos);
+            var r2 = Run(t2, fallback, a, o, ct, progress, candidates, combos);
+            var lichtst = Better(r1, r2) ? r1 : r2;
+            lichtst.BoltChoice = (lichtst.Model.BoltsPerEnd() ?? (lichtst == r1 ? 1 : a.Connections.BoltsPerEnd), a.Connections.BoltsPerEnd,
+                                  r1.Design?.TotalMass ?? 0, r2.Design?.TotalMass ?? 0);
+            lichtst.Log.Insert(0, $"{lichtst.Model.BoltsPerEnd()} bolt(s) per member end: lighter than {(lichtst == r1 ? a.Connections.BoltsPerEnd : 1)} " +
+                                $"({(r1.Design?.TotalMass ?? 0) * 1000:0} g with 1 bolt, {(r2.Design?.TotalMass ?? 0) * 1000:0} g with {a.Connections.BoltsPerEnd}).");
+            return lichtst;
+        }
+        a = a.For(t);
+        if (candidates is not null) return RunFixed(t, fallback, a, o, ct, progress, candidates);
+        combos ??= ThicknessCombos(o);
+        if (combos.Count == 0) return RunFixed(t, fallback, a, o, ct, progress, new List<Candidate>());
+        OptimizerResult? beste = null;
+        foreach (var (ts, ta, c) in combos)
+        {
+            ct.ThrowIfCancellationRequested();
+            progress?.Report($"sheets steel {ts:0.#} mm / aluminium {ta:0.#} mm");
+            var r = RunFixed(t, fallback, a, o, ct, null, c);
+            r.SteelThickness = r.Design?.Members.Any(m => m.Material is { IsAlu: false }) == true ? ts : 0;
+            r.AluThickness = r.Design?.Members.Any(m => m.Material is { IsAlu: true }) == true ? ta : 0;
+            if (beste is null || Better(r, beste)) beste = r;
+        }
+        var b = beste!;
+        b.ThicknessCombos = combos.Count;
+        b.Log.Insert(0, "Sheets: " + (b.SteelThickness > 0 ? $"steel {b.SteelThickness:0.#} mm" : "no steel") + ", " +
+                        (b.AluThickness > 0 ? $"aluminium {b.AluThickness:0.#} mm" : "no aluminium") + $" (best of {combos.Count} thickness combinations).");
+        return b;
+    }
+
+    /// <summary>At most o.MaxProfileTypes different profiles: the profile used over the shortest total length is dropped and its
+    /// members get the lightest remaining profile that still carries them (same rules as before), until the limit is reached.</summary>
+    static void BeperkProfielen(Truss work, Materiaal fallback, AnalysisSettings a, OptimizerSettings o, List<Candidate> cands,
+                                Dictionary<Member, bool> forced, OptimizerResult res)
+    {
+        var perNaam = cands.GroupBy(c => c.Profile.Naam).ToDictionary(g => g.Key, g => g.First());
+        for (int ronde = 0; ronde < 30; ronde++)
+        {
+            var soorten = work.Profiles.Values.Distinct().Where(perNaam.ContainsKey).ToList();
+            if (soorten.Count <= o.MaxProfileTypes) return;
+            var N = DesignForces(work, fallback, a);
+            bool gelukt = false;
+            foreach (var weg in soorten.OrderBy(n => work.Members.Where(m => work.Profiles.TryGetValue(m, out var x) && x == n).Sum(m => work.Length(m))))
+            {
+                var blijft = soorten.Where(n => n != weg).Select(n => perNaam[n]).OrderBy(c => c.MassPerM).ToList();
+                var nieuw = new Dictionary<Member, string>();
+                bool kan = true;
+                foreach (var m in work.Members.Where(m => work.Profiles.TryGetValue(m, out var x) && x == weg))
+                {
+                    double L = work.Length(m);
+                    var c = blijft.FirstOrDefault(c => (!forced.TryGetValue(m, out var al) || c.Material.IsAlu == al) && N.Fits(c, m, L, o.MaxUtil, o.Sheets));
+                    if (c is null) { kan = false; break; }
+                    nieuw[m] = c.Profile.Naam;
+                }
+                if (!kan) continue;
+                foreach (var kv in nieuw) work.Profiles[kv.Key] = kv.Value;
+                gelukt = true;
+                break;
+            }
+            if (!gelukt) { res.Warn($"Could not bring the design back to {o.MaxProfileTypes} different profiles."); return; }
+        }
+    }
+
+    /// <summary>Total member length [m] per metal (false = steel, true = aluminium).</summary>
+    static (double staal, double alu) LengthPerMetal(Truss work, Materiaal fallback)
+    {
+        double s = 0, al = 0;
+        foreach (var m in work.Members)
+        {
+            var p = DesignCheck.ProfileOf(work, m);
+            if (p is null) continue;
+            if (DesignCheck.MaterialOf(p, fallback).IsAlu) al += work.Length(m); else s += work.Length(m);
+        }
+        return (s, al);
+    }
+
+    /// <summary>Both metals required (KUBO): each metal must get at least o.MinMetalShare of the total member length (and at least
+    /// o.MinMembersPerMetal members). Members are switched to the short metal where that costs the least extra mass per metre;
+    /// members with the same cost (mirror images) are switched together so the truss stays symmetric.</summary>
+    static void BeideMetalen(Truss work, Materiaal fallback, AnalysisSettings a, OptimizerSettings o, List<Candidate> cands,
+                             Dictionary<Member, bool> forced, IReadOnlyDictionary<Member, string> labels, OptimizerResult res, Action<int> iterate)
+    {
+        for (int ronde = 0; ronde < 4; ronde++)
+        {
+            var (ls, la) = LengthPerMetal(work, fallback);
+            double totaal = ls + la;
+            if (totaal <= 0) return;
+            int nAlu = work.Members.Count(m => DesignCheck.ProfileOf(work, m) is Profiel p && DesignCheck.MaterialOf(p, fallback).IsAlu);
+            int nStaal = work.Members.Count - nAlu;
+            bool doelAlu = la < ls;                               // the metal that has too little
+            double nodigL = Math.Clamp(o.MinMetalShare, 0, 0.5) * totaal - (doelAlu ? la : ls);
+            int nodigN = Math.Max(1, o.MinMembersPerMetal) - (doelAlu ? nAlu : nStaal);
+            if (nodigL <= 1e-6 && nodigN <= 0) return;
+            var N = DesignForces(work, fallback, a);
+            var opties = new List<(Member m, double kost, double L)>();
+            foreach (var m in work.Members)
+            {
+                var p = DesignCheck.ProfileOf(work, m);
+                if (p is null || forced.ContainsKey(m) || DesignCheck.MaterialOf(p, fallback).IsAlu == doelAlu) continue;
+                double L = work.Length(m);
+                var alt = cands.FirstOrDefault(c => c.Material.IsAlu == doelAlu && N.Fits(c, m, L, o.MaxUtil, o.Sheets));
+                if (alt is null) continue;
+                opties.Add((m, alt.MassPerM - p.A * 1e-6 * DesignCheck.MaterialOf(p, fallback).Rho, L));   // extra kg per metre
+            }
+            if (opties.Count == 0) return;
+            var volgorde = opties.OrderBy(x => Math.Round(x.kost, 6)).ThenBy(x => labels.TryGetValue(x.m, out var l) ? l : "", StringComparer.Ordinal).ToList();
+            var gekozen = new List<(Member m, double kost, double L)>();
+            double erbij = 0;
+            foreach (var x in volgorde)
+            {
+                bool genoeg = erbij >= nodigL - 1e-6 && gekozen.Count >= nodigN;
+                // stop once enough, but finish the group with the same cost and length (mirror images)
+                if (genoeg && !(gekozen.Count > 0 && Math.Abs(x.kost - gekozen[^1].kost) < 1e-6 && Math.Abs(x.L - gekozen[^1].L) < 1e-6)) break;
+                gekozen.Add(x);
+                erbij += x.L;
+            }
+            foreach (var (m, _, _) in gekozen)
+            {
+                forced[m] = doelAlu;
+                res.Moves.Add(new MetalMove(labels.TryGetValue(m, out var l) ? l : m.ToString(), doelAlu, false));
+            }
+            iterate(2);
+        }
+    }
+    static bool Better(OptimizerResult r, OptimizerResult than)
+    {
+        if (r.Valid != than.Valid) return r.Valid;
+        if (r.NoSolution.Count != than.NoSolution.Count) return r.NoSolution.Count < than.NoSolution.Count;
+        return (r.Design?.TotalMass ?? double.MaxValue) < (than.Design?.TotalMass ?? double.MaxValue);
+    }
+
+    static OptimizerResult RunFixed(Truss t, Materiaal fallback, AnalysisSettings a, OptimizerSettings o,
+                                    CancellationToken ct, IProgress<string>? progress, List<Candidate> candidates)
+    {
+        var work = t.Clone();
+        var res = new OptimizerResult { Model = work };
+        var cands = candidates ?? Candidates(o);
+        res.Candidates = cands.Count;
+        if (cands.Count == 0) { res.Warn("No candidate profiles: allow at least one material and one shape."); return res; }
+        var labels = Naming.MemberLabels(work);
+        var forced = new Dictionary<Member, bool>();          // member -> must be aluminium (true) / steel (false)
+
+        void Iterate(int max)
+        {
+            for (int it = 1; it <= max; it++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var N = DesignForces(work, fallback, a);
+                int changed = 0;
+                res.NoSolution.Clear();
+                foreach (var m in work.Members)
+                {
+                    double L = work.Length(m);
+                    Candidate? best = null;
+                    foreach (var c in cands)
+                    {
+                        if (forced.TryGetValue(m, out var alu) && c.Material.IsAlu != alu) continue;
+                        if (N.Fits(c, m, L, o.MaxUtil, o.Sheets)) { best = c; break; }
+                    }
+                    if (best is null)
+                    {
+                        res.NoSolution.Add(m);
+                        best = cands.Where(c => !forced.TryGetValue(m, out var al) || c.Material.IsAlu == al).OrderByDescending(c => c.Profile.Imin).First();
+                    }
+                    if (!work.Profiles.TryGetValue(m, out var oud) || oud != best.Profile.Naam) { work.Profiles[m] = best.Profile.Naam; changed++; }
+                }
+                res.Iterations++;
+                progress?.Report($"Iteration {res.Iterations}: {changed} member(s) changed");
+                if (changed == 0) break;
+            }
+        }
+
+        Iterate(o.Iterations);
+        if (o.RespectSheets && o.UseSteel && o.UseAluminium)
+        {
+            int maxMoves = o.MaxSheetMoves > 0 ? Math.Min(o.MaxSheetMoves, work.Members.Count) : work.Members.Count;
+            int verplaatst = 0;
+            // a few rounds; each round moves as many members as needed to free the overflow area, then re-analyses once
+            for (int ronde = 0; ronde < 6 && verplaatst < maxMoves; ronde++)
+            {
+                var stukken = Nesting.Pieces(work, fallback, labels, o.Sheets, a.Connections);
+                var nest = Nesting.Nest(stukken, o.Sheets);
+                var vol = new[] { false, true }.Where(alu => nest.Sheets.Any(s => s.Alu == alu && s.Extra)).ToList();
+                if (vol.Count == 0) break;
+                if (vol.Count == 2) { res.Warn("Both sheets are full: the design cannot be fitted by changing metals."); break; }
+                bool alu0 = vol[0];
+                double Capaciteit(bool alu) { var (L, W, n) = o.Sheets.For(alu); return L * W * n; }
+                double Nodig(bool alu) => stukken.Where(x => x.Alu == alu).Sum(x => (x.Width + o.Sheets.Kerf) * (x.Length + o.Sheets.Kerf));
+                // the total cannot fit on all sheets together: moving members does not help
+                if (Nodig(false) + Nodig(true) > 0.92 * (Capaciteit(false) + Capaciteit(true))) { res.Warn("The strips and gusset plates need more area than the sheets have."); break; }
+                double teVeel = Nodig(alu0) - 0.85 * Capaciteit(alu0);       // packing is never perfect
+                var N = DesignForces(work, fallback, a);
+                var opties = new List<(Member m, double kost, double vrij)>();
+                foreach (var m in work.Members)
+                {
+                    var p = DesignCheck.ProfileOf(work, m);
+                    if (p is null || DesignCheck.MaterialOf(p, fallback).IsAlu != alu0 || forced.ContainsKey(m)) continue;
+                    double L = work.Length(m);
+                    var alt = cands.FirstOrDefault(c => c.Material.IsAlu != alu0 && N.Fits(c, m, L, o.MaxUtil, o.Sheets));
+                    if (alt is null) continue;
+                    double vrij = p.Strook * p.Pieces * L * 1000;              // sheet area freed [mm2]
+                    double extra = (alt.MassPerM - p.A * 1e-6 * DesignCheck.MaterialOf(p, fallback).Rho) * L;
+                    opties.Add((m, extra / Math.Max(vrij, 1e-9), vrij));
+                }
+                if (opties.Count == 0) { res.Warn($"The {(alu0 ? "aluminium" : "steel")} sheet is full and no member can move to the other material."); break; }
+                double vrijGemaakt = 0;
+                foreach (var (m, _, vrij) in opties.OrderBy(x => x.kost))
+                {
+                    forced[m] = !alu0;
+                    verplaatst++;
+                    vrijGemaakt += vrij;
+                    res.Moves.Add(new MetalMove(labels[m], !alu0, true));
+                    if (vrijGemaakt >= teVeel || verplaatst >= maxMoves) break;
+                }
+                Iterate(2);
+            }
+        }
+        bool beide = o.RequireBothMetals || t.Eisen?.BothMetals == true;
+        if (beide && o.UseSteel && o.UseAluminium) BeideMetalen(work, fallback, a, o, cands, forced, labels, res, Iterate);
+        if (o.MaxProfileTypes > 0) BeperkProfielen(work, fallback, a, o, cands, forced, res);
+        res.LogMoves();
+        res.Design = DesignCheck.Run(work, fallback, a, labels, o.Sheets);
+        if (LoadSet.Of(work) is { HasCases: true } set)
+        {
+            res.Envelope = LoadCombinations.Run(work, fallback, a, set, labels, o.Sheets);
+            if (!res.Envelope.StrengthOk) res.Warn($"Not every load combination is carried: {res.Envelope.Critical?.Label} at {res.Envelope.Critical?.Util * 100:0} % in {res.Envelope.Critical?.Combination}.");
+            if (!res.Envelope.DeflectionOk) res.Warn($"Deflection {res.Envelope.MaxDeflectionMm:0.0} mm in {res.Envelope.DeflectionCombination} (limit {res.Envelope.DeflectionLimitMm:0} mm).");
+        }
+        res.Nesting = Nesting.Nest(Nesting.Pieces(work, fallback, labels, o.Sheets, a.Connections), o.Sheets);
+        res.SheetsRequired = o.RespectSheets;
+        res.BothMetalsRequired = beide;
+        res.MinMetalShare = Math.Clamp(o.MinMetalShare, 0, 0.5);
+        if (beide && !res.MetalsOk)
+            res.Warn(!o.UseSteel || !o.UseAluminium ? "This project must use both steel and aluminium: allow both metals."
+                                                       : "This project must use both steel and aluminium, but no member could be given the other metal.");
+        if (o.RespectSheets && !res.FitsSheets) res.Warn("The design does not fit on the available sheets (all cut pieces).");
+        if (res.NoSolution.Count > 0)
+            res.Warn($"{res.NoSolution.Count} member(s) have no profile that is strong enough: " + string.Join(", ", res.NoSolution.Select(m => labels[m])));
+        return res;
+    }
+
+    /// <summary>Makes an optimized design pass the bending and stability check (frame analysis with the given joints, buckling
+    /// modes, second order): each round the members that fail, and when the structure sways (αcr,global &lt; 3) the members that
+    /// take part most in the lowest global buckling mode, get a stiffer profile of the same metal (I_min at least 25 % more,
+    /// no smaller area). Stops when the check passes or after <paramref name="rounds"/> rounds. Returns the new result (strength,
+    /// sheets and metals re-checked), the last stability result and the number of profile changes.</summary>
+    public static (OptimizerResult result, StabilityResult stability, int changes) Stabilize(OptimizerResult r, Materiaal fallback, AnalysisSettings a,
+        OptimizerSettings o, Solver.JointType joints, int rounds = 8, CancellationToken ct = default)
+    {
+        var work = r.Model.Clone();
+        var st = StabilityCheck.Run(work, fallback, a, joints);
+        if (st.Ok) return (r, st, 0);
+        var cands = Candidates(o, r.SteelThickness, r.AluThickness);
+        if (cands.Count == 0) cands = Candidates(o);
+        var aa = a.For(work);
+        int changes = 0, zonder = 0;
+        double beste = st.Stable ? st.MaxUtil : double.PositiveInfinity;
+        for (int ronde = 0; ronde < rounds && !st.Ok; ronde++)
+        {
+            // hopeless: two rounds in a row without at least 5 % less utilisation (or still buckling under the design load)
+            double u = st.Stable ? st.MaxUtil : double.PositiveInfinity;
+            if (ronde > 0)
+            {
+                if (u < 0.95 * beste) zonder = 0; else if (++zonder >= 2) break;
+            }
+            beste = Math.Min(beste, u);
+            ct.ThrowIfCancellationRequested();
+            var zwak = new HashSet<Member>(st.Members.Where(x => x.HasProfile && x.Util > 0.97).Select(x => x.Member));
+            if ((!st.Stable || st.AlphaCrGlobal < 3) && st.Buckling.FirstGlobal is { } g && g.Participation.Count > 0)
+            {
+                double pmax = g.Participation.Values.Max();
+                foreach (var kv in g.Participation.Where(kv => kv.Value >= 0.25 * pmax)) zwak.Add(kv.Key);
+            }
+            if (!st.Stable && st.Buckling.FirstGlobal is null && st.Buckling.Modes.FirstOrDefault()?.Main is Member mm) zwak.Add(mm);
+            int nu = 0;
+            foreach (var m in zwak)
+            {
+                if (!work.Profiles.TryGetValue(m, out var naam) || DesignCheck.ProfileOf(work, m) is not Profiel p) continue;
+                bool alu = DesignCheck.MaterialOf(p, fallback).IsAlu;
+                var c = cands.FirstOrDefault(c => c.Material.IsAlu == alu && c.Profile.Imin >= 1.25 * p.Imin && c.Profile.A >= p.A - 1e-9
+                                                  && Manufacture.FaceOk(c.Profile, aa.Connections));
+                if (c is null || c.Profile.Naam == naam) continue;
+                work.Profiles[m] = c.Profile.Naam;
+                nu++;
+            }
+            if (nu == 0) break;
+            changes += nu;
+            st = StabilityCheck.Run(work, fallback, a, joints);
+        }
+        var labels = Naming.MemberLabels(work);
+        var res = new OptimizerResult
+        {
+            Model = work, SteelThickness = r.SteelThickness, AluThickness = r.AluThickness, SheetsRequired = r.SheetsRequired,
+            BothMetalsRequired = r.BothMetalsRequired, MinMetalShare = r.MinMetalShare, Iterations = r.Iterations, Candidates = r.Candidates,
+            BoltChoice = r.BoltChoice, ThicknessCombos = r.ThicknessCombos,
+        };
+        res.Log.AddRange(r.Log);
+        res.Warnings.AddRange(r.Warnings);
+        res.Moves.AddRange(r.Moves);
+        res.Design = DesignCheck.Run(work, fallback, aa, labels, o.Sheets);
+        if (LoadSet.Of(work) is { HasCases: true } set) res.Envelope = LoadCombinations.Run(work, fallback, aa, set, labels, o.Sheets);
+        res.Nesting = Nesting.Nest(Nesting.Pieces(work, fallback, labels, o.Sheets, aa.Connections), o.Sheets);
+        res.Log.Add(st.Ok ? $"Stability: {changes} profile change(s) to pass bending and stability ({joints} joints, αcr {st.AlphaCr:0.0})."
+                          : $"Stability: not passed after {changes} profile change(s) (max {st.MaxUtil * 100:0} %, αcr {st.AlphaCr:0.0}).");
+        return (res, st, changes);
+    }
+
+    /// <summary>Layout search for a project ("simulations"): tries the parameter space of the project family (span, heights,
+    /// number of panels, legs), optimizes the profiles of every layout on all processor cores and returns the lightest
+    /// valid designs first.</summary>
+    public static List<OptimizerResult> SearchLayouts(Requirements e, Materiaal fallback, AnalysisSettings a, OptimizerSettings o,
+                                                      int thoroughness = 1, int keep = 10, CancellationToken ct = default, IProgress<string>? progress = null)
+    {
+        var quick = o.Clone();
+        quick.Iterations = 4;
+        quick.RespectSheets = false;
+        var combos = ThicknessCombos(quick);
+        var layouts = new List<(string naam, Truss t)>();
+        foreach (var f in Templates.ProjectFamilies(e, thoroughness))
+            foreach (var p in Templates.Combinations(f.Space))
+            {
+                Truss t;
+                try { t = f.Build(p); } catch (InvalidOperationException) { continue; }
+                t.Eisen = e.Clone();
+                if (!e.GeometryOk(t)) continue;
+                t.Title = $"{f.Name}: " + string.Join(", ", p.Select(kv => $"{kv.Key} {kv.Value:0.###}"));
+                layouts.Add((f.Name, t));
+            }
+        var uit = new System.Collections.Concurrent.ConcurrentBag<OptimizerResult>();
+        int klaar = 0;
+        var po = new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = Environment.ProcessorCount };
+        Parallel.ForEach(layouts, po, l =>
+        {
+            try
+            {
+                var r = Run(l.t, fallback, a, quick, ct, null, null, combos);
+                if (r.Design is not null && r.NoSolution.Count == 0 && r.Design.StrengthOk) uit.Add(r);
+            }
+            catch (InvalidOperationException) { }
+            int k = Interlocked.Increment(ref klaar);
+            if (k % 8 == 0 || k == layouts.Count)
+                progress?.Report($"{k} / {layouts.Count} layouts analysed on {po.MaxDegreeOfParallelism} cores, {uit.Count} valid");
+        });
+        return uit.OrderBy(x => x.Design!.TotalMass).Take(keep).ToList();
+    }
+}
