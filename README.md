@@ -14,6 +14,10 @@
 
 [Nederlands](#-nederlands) · [English](#-english)
 
+<br>
+
+<img src="docs/screenshot.webp" alt="Spantwerk: een vakwerk voor een kasdak met staafkrachten en eisencontrole" width="900">
+
 </div>
 
 ---
@@ -25,10 +29,13 @@
 | | |
 |---|---|
 | ✏️ **Tekenen** | Knopen en staven plaatsen, met een selectievak meerdere tegelijk kiezen, verslepen en verwijderen. |
-| 📐 **Berekenen** | Krachten in elke staaf, met een controle per staaf en een overzicht van de eisen. |
+| 📐 **Berekenen** | Krachten in elke staaf met de stijfheidsmethode, met een controle per staaf en een kleurschaal voor de relatieve belasting. |
+| ✅ **Eisen toetsen** | Bouwruimte, vrij te houden ruimte, opleggingen, lastpunt en strooklengte worden automatisch gecontroleerd. |
+| ⚙️ **Optimaliseren** | Profielen kiezen en het ontwerp optimaliseren, met hulpmiddelen als auto-staven en symmetrie. |
 | 🔴 **Fouten zien** | Fouten worden rood gemarkeerd in de tekening: staven door de vrije ruimte, staven die niet voldoen, losse knopen, een last op de verkeerde plek. |
 | 🧩 **Mechanismen opsporen** | Lukt de berekening niet, dan ziet u welke knopen nog kunnen bewegen. |
 | 🔄 **Automatische updates** | Spantwerk controleert bij het opstarten op een nieuwe versie. |
+| 🌐 **Tweetalig** | Volledig in het Nederlands of het Engels. |
 
 ### Installeren
 
@@ -56,10 +63,13 @@ Wat er nieuw is per versie staat bij de [releases](../../releases).
 | | |
 |---|---|
 | ✏️ **Draw** | Place nodes and members; drag a selection box to pick several, move or delete them. |
-| 📐 **Analyse** | Forces in every member, with a check per member and an overview of the requirements. |
+| 📐 **Analyse** | Forces in every member using the stiffness method, with a check per member and a colour scale for relative load. |
+| ✅ **Check requirements** | Building envelope, free space, supports, load point and strip length are checked automatically. |
+| ⚙️ **Optimize** | Choose profiles and optimize the design, with helpers such as auto-members and symmetry. |
 | 🔴 **See errors** | Errors are marked in red in the drawing: members through the free space, members that fail their check, loose nodes, a load at the wrong place. |
 | 🧩 **Find mechanisms** | When solving fails, the nodes that can still move are shown. |
 | 🔄 **Automatic updates** | Spantwerk checks for a new version when it starts. |
+| 🌐 **Bilingual** | Fully in Dutch or English. |
 
 ### Install
 
