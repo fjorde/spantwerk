@@ -19,11 +19,13 @@ public record GussetEndCheck(double Capacity, string Mode, double Bearing, doubl
     public double Width { get; init; }
     public double EndDistance { get; init; }
     public double FreeLength { get; init; }
+    /// <summary>Plate thickness used [mm] (see <see cref="GussetCheck.Thickness"/>).</summary>
+    public double Thickness { get; init; }
     public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
 }
 
 /// <summary>Gusset plate per member end, with the plate as Spantwerk draws and nests it: at nodes with 3 or more members in the truss
-/// plane, a plate of thickness GussetThickness in the most used sheet material, around each member end a strip as wide as the
+/// plane, a plate in the most used sheet material, in the thickness of <see cref="Thickness"/>, around each member end a strip as wide as the
 /// member (at least the washer + 4 mm) from the node to one end distance past the outer bolt. The bolts sit on the member axis at
 /// NodeClearance + e1 + i·p1 from the node centre.
 /// <para>Checks, for the direction of the member force:</para>
@@ -57,6 +59,17 @@ public static class GussetCheck
         return mats.GroupBy(x => x.IsAlu).OrderByDescending(g => g.Count()).FirstOrDefault()?.First() ?? fallback;
     }
 
+    /// <summary>The plate thickness that is used [mm]: GussetThickness when the plate material comes in that thickness; otherwise the
+    /// thickest sheet of that material that is not thicker (e.g. DC01 only comes in 1 and 1.5 mm, so 2 mm becomes 1.5 mm), or the
+    /// thinnest one when all are thicker. Materials without a list of thicknesses (not project sheet) keep GussetThickness.</summary>
+    public static double Thickness(ConnectionSettings c, Materiaal plate)
+    {
+        var d = plate.Diktes;
+        if (d is null || d.Length == 0) return c.GussetThickness;
+        var fit = d.Where(x => x <= c.GussetThickness + 1e-9).ToList();
+        return fit.Count > 0 ? fit.Max() : d.Min();
+    }
+
     /// <summary>Number of members at node n that are bolted to its gusset plate (members leaving the truss plane get bent tabs).</summary>
     public static int PlateMembers(Truss t, string n) => t.Members.Count(m => m.Has(n) && !Manufacture.NeedsTabs(t, m));
 
@@ -69,12 +82,14 @@ public static class GussetCheck
     public static GussetEndCheck End(ConnectionSettings c, Materiaal plate, int sign, double memberDepth, int membersAtNode)
     {
         int d = c.BoltDiameter, n = Math.Max(1, c.BoltsPerEnd);
-        double t = c.GussetThickness, d0 = Manufacture.HoleDiameter(c), p1 = Manufacture.Pitch(c), e1 = Manufacture.EndDistance(c);
+        double t = Thickness(c, plate), d0 = Manufacture.HoleDiameter(c), p1 = Manufacture.Pitch(c), e1 = Manufacture.EndDistance(c);
         double r0 = Manufacture.NodeClearance(membersAtNode);
         double hb = Math.Max(memberDepth / 2, Washer(d) / 2 + 2);       // half width of this member's plate strip
         bool tension = sign > 0;
         double fy = plate.Fy, fu = plate.Fu;
         var notes = new List<string>();
+        if (Math.Abs(t - c.GussetThickness) > 1e-9)
+            notes.Add($"{plate.Naam} does not come in {c.GussetThickness:0.##} mm: the plate is checked as {t:0.##} mm");
 
         // bearing in the plate
         double ePlate = tension ? e1 : r0 + e1;
@@ -120,7 +135,7 @@ public static class GussetCheck
         var gov = all.MinBy(x => x.v);
         return new GussetEndCheck(gov.v, gov.m, bearing, tear, yield, net, single, buck)
         {
-            Width = b, EndDistance = ePlate, FreeLength = Lfree, Notes = notes,
+            Width = b, EndDistance = ePlate, FreeLength = Lfree, Thickness = t, Notes = notes,
         };
     }
 

@@ -90,4 +90,20 @@ public class GussetTests
         Assert.True(met.Members.All(m => m.Util >= m.UtilGusset - 1e-12));
         Assert.True(met.LoadFactor <= zonder.LoadFactor + 1e-9);
     }
+
+    [Fact]
+    public void The_plate_thickness_follows_the_sheets_that_exist()
+    {
+        var c = C();                                                   // 2 mm wanted
+        Assert.Equal(1.5, GussetCheck.Thickness(c, Optimizer.Steel));   // DC01: 1 and 1.5 mm
+        Assert.Equal(2.0, GussetCheck.Thickness(c, Optimizer.Aluminium)); // 1050A: 1, 1.5 and 2 mm
+        Assert.Equal(2.0, GussetCheck.Thickness(c, Staal));             // no list of thicknesses: as set
+        c.GussetThickness = 0.5;
+        Assert.Equal(1.0, GussetCheck.Thickness(c, Optimizer.Steel));   // thinner than every sheet: the thinnest
+        // the check uses it and says so
+        var g = GussetCheck.End(C(), Optimizer.Steel, +1, 15, 4);
+        Assert.Equal(1.5, g.Thickness);
+        Assert.Contains(g.Notes, n => n.Contains("1.5 mm"));
+        Assert.Equal(15 * 1.5 * Optimizer.Steel.Fy / 1000, g.WhitmoreYield, 9);
+    }
 }

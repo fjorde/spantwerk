@@ -28,7 +28,8 @@ public class ConnectionSettings
     public bool GussetPlates { get; set; }
     /// <summary>Gusset plate area per member end [mm2] (only nodes with 3 or more members get a gusset).</summary>
     public double GussetAreaPerEnd { get; set; } = 1200;
-    /// <summary>Gusset plate thickness [mm].</summary>
+    /// <summary>Gusset plate thickness [mm] wanted; the thickness used is the nearest sheet that exists in the plate material,
+    /// not thicker (GussetCheck.Thickness: DC01 only comes in 1 and 1.5 mm).</summary>
     public double GussetThickness { get; set; } = 2.0;
     /// <summary>Include gusset plates and bolts in the structure mass.</summary>
     public bool IncludeMass { get; set; } = true;
@@ -135,8 +136,10 @@ public static class Connections
     }
 
     /// <summary>Total connection mass [kg]: bolts at every member end; with gusset plates also the plates (nodes with 3+ members) and tabs.</summary>
-    public static double Mass(Truss t, ConnectionSettings s, double gussetDensity)
+    /// <param name="gussetThickness">Plate thickness [mm]; null = GussetThickness (see GussetCheck.Thickness for the sheet that exists).</param>
+    public static double Mass(Truss t, ConnectionSettings s, double gussetDensity, double? gussetThickness = null)
     {
+        double tp = gussetThickness ?? s.GussetThickness;
         if (!s.IncludeMass) return 0;
         double bolts = 2.0 * t.Members.Count * s.BoltsPerEnd * BoltSetMass(s.BoltDiameter);
         if (!s.GussetPlates) return bolts;                       // bolted directly: no plates, no tabs
@@ -144,11 +147,11 @@ public static class Connections
         foreach (var n in t.NodeNames)
         {
             int k = t.Members.Count(m => m.Has(n) && !Manufacture.NeedsTabs(t, m));     // members in the truss plane; the others get bent tabs
-            if (k >= 3) gussets += k * s.GussetAreaPerEnd * s.GussetThickness * 1e-9 * gussetDensity;
+            if (k >= 3) gussets += k * s.GussetAreaPerEnd * tp * 1e-9 * gussetDensity;
         }
         // 3D: bent tabs at both ends of every member that leaves the truss plane
-        var (tw, tl) = Manufacture.TabSize(s, s.GussetThickness);
-        double tabs = t.Members.Count(m => Manufacture.NeedsTabs(t, m)) * 2 * tw * tl * s.GussetThickness * 1e-9 * gussetDensity;
+        var (tw, tl) = Manufacture.TabSize(s, tp);
+        double tabs = t.Members.Count(m => Manufacture.NeedsTabs(t, m)) * 2 * tw * tl * tp * 1e-9 * gussetDensity;
         return bolts + gussets + tabs;
     }
 }
