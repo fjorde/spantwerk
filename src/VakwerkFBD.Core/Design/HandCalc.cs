@@ -72,6 +72,8 @@ public static class HandCalc
                     "wringknik" => "torsional buckling governs",
                     _ => chk.Knikvorm,
                 }, $"N_b = {F(chk.Nb)} kN (χ = {F(chk.Chi, "0.000")})"));
+            if (a.JointEccentricityMm > 0)
+                s.Add(new HandCalcStep("Joint allowance", $"force off the axis by e_j = {F(a.JointEccentricityMm)} mm (project setting): N/N_b + N·e_j / (W·f_y·(1 − N/N_cr)) ≤ 1, included in N_b", ""));
         }
         s.Add(new HandCalcStep("Member check", $"N_Ed / N_Rd = {F(NEd)} / {F(chk.Cap)}",
                                $"{F(me.UtilMember * 100, "0")} % ({chk.Maatgevend})"));

@@ -25,6 +25,11 @@ public class AnalysisSettings
     /// <summary>Deflection with bolt slip: also count the elastic flexibility of the bolted member ends (JointStiffness,
     /// EN 1993-1-8 table 6.11). Off by default; the strength checks never use it.</summary>
     public bool JointFlexibility { get; set; }
+    /// <summary>Design allowance for imperfect joints [mm]: compression members are checked as if the force enters this far off
+    /// the axis (extra bending about the weak axis, as <see cref="StaafToets.Toets"/> extraExc). 0 = none, as the Python version.
+    /// The Monte Carlo (RobustSettings.JointEccentricity, 0 to 2 mm) shows that small sheet profiles lose a lot of buckling
+    /// capacity this way; about 1 mm here lifts its P5 to the required load. Not an EN rule: a project choice.</summary>
+    public double JointEccentricityMm { get; set; }
     /// <summary>Check bolts (shear, bearing) at the member ends.</summary>
     public bool CheckConnections { get; set; } = true;
     public ConnectionSettings Connections { get; set; } = new();
@@ -200,7 +205,7 @@ public static class DesignCheck
             }
             var mat = MaterialOf(p, fallback);
             var gat = StaafToets.GatStandaard(mat);
-            var chk = StaafToets.Toets(p, mat, N * sf, L, s.BetaFor(m), gat, s.Connections.BoltsPerEnd, s.Connections.BoltDiameter, gatSpeling: s.Connections.HoleClearance);
+            var chk = StaafToets.Toets(p, mat, N * sf, L, s.BetaFor(m), gat, s.Connections.BoltsPerEnd, s.Connections.BoltDiameter, s.JointEccentricityMm, s.Connections.HoleClearance);
             ConnectionCheck? con = s.CheckConnections && p.Project ? Connections.EndCapacity(p, mat, s.Connections) : null;
             double uc = con is null ? 0 : Math.Abs(N) * sf / Math.Max(con.Capacity, 1e-9);
             double um = chk.Util;
@@ -218,7 +223,7 @@ public static class DesignCheck
             double lf = double.PositiveInfinity;
             if (Math.Abs(na) > 1e-12)
             {
-                var c1 = StaafToets.Toets(p, mat, Math.Sign(na), L, s.BetaFor(m), gat, s.Connections.BoltsPerEnd, s.Connections.BoltDiameter, gatSpeling: s.Connections.HoleClearance);
+                var c1 = StaafToets.Toets(p, mat, Math.Sign(na), L, s.BetaFor(m), gat, s.Connections.BoltsPerEnd, s.Connections.BoltDiameter, s.JointEccentricityMm, s.Connections.HoleClearance);
                 double cap = c1.Cap;
                 if (con is not null) cap = Math.Min(cap, con.Capacity);
                 if (spCap is not null) cap = Math.Min(cap, spCap.Value.cap);
