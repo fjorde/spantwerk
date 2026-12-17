@@ -137,9 +137,12 @@ public static class Spanten3D
         if (uit.Eisen is not null) kand = kand.Where(c => !uit.HasNode(c.a) || !uit.HasNode(c.b) || AutoMembers.Allowed(uit, c.a, c.b)).ToList();
         var (g, v, volledig) = VulAanTotBepaald(uit, kand);
         var det = uit.GetDeterminacy();
-        bool stabiel = det.Degree == 0 && volledig;
+        // stable = no mechanism (full rank). A statically indeterminate 3D model is stable too: with tower legs the trusses
+        // themselves are already indeterminate, and the purlins and bracing only make the whole determinate on top of that.
+        bool stabiel = volledig;
         string tekst = $"{aantal} trusses, {g} purlins, {v} bracing members. {det.Text}.";
         if (!stabiel) tekst += " Not all nodes could be stabilised: add bracing yourself.";
+        else if (det.Degree > 0) tekst += " Stable: the extra members are in the trusses themselves (they are already statically indeterminate in 2D).";
         return (uit, new Spanten3DInfo(g, v, stabiel, tekst));
     }
 
