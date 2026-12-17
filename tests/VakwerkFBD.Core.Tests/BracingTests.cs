@@ -31,6 +31,10 @@ public class BracingTests
                 Assert.True(a == b || pairs.Contains((a, b)) || Math.Abs(t2.P(a).Y - t2.P(b).Y) < 1e-6,
                             $"{l.Description}: brace {m.A}-{m.B} crosses a gap no member spans");
             }
+            // stable means: no mechanism. Tower legs make the trusses statically indeterminate already, which is no reason to warn.
+            bool lost = true;
+            try { Solver.TrussSolver.SolveStiffness(t3); } catch (InvalidOperationException) { lost = false; }
+            Assert.True(lost == info.Stabiel, $"{l.Description}: solves {lost}, stable {info.Stabiel}: {info.Tekst}");
         }
     }
 }
