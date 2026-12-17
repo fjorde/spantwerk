@@ -32,9 +32,9 @@ public class RobustSettings
     /// joints, scaled with the copy's Young's modulus). Members buckling between their nodes are already in the member check, so
     /// only a global mode counts. Solved with one element per member (StabilityCheck.AlphaCrGlobal).</summary>
     public bool GlobalBuckling { get; set; } = true;
-    /// <summary>Above this many members global buckling is left out (KUBO 3D, 144 members: about 11 s per design, too slow for the
-    /// robust ranking of 30 designs). TestDay lifts it.</summary>
-    public int GlobalBucklingMaxMembers { get; set; } = 100;
+    /// <summary>Above this many members global buckling is left out (it is solved for every design of the robust ranking).
+    /// TestDay lifts it.</summary>
+    public int GlobalBucklingMaxMembers { get; set; } = 200;
     /// <summary>αcr,global already known for this design (semi-rigid joints, e.g. from the check report), so it is not solved again;
     /// +∞ = no global mode. Null = solve it.</summary>
     public double? KnownAlphaCrGlobal { get; set; }

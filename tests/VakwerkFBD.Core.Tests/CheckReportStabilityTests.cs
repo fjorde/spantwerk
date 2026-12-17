@@ -47,12 +47,34 @@ public class CheckReportStabilityTests
     }
 
     [Fact]
-    public void Large_models_get_a_note_instead_of_a_long_wait()
+    public void KUBO_3D_is_checked_quickly_and_sways()
     {
         var t = Design("KUBO", true);
-        Assert.True(t.Members.Count > CheckReport.StabilityMaxMembers);
+        Assert.True(t.Members.Count > 100);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         var r = CheckReport.Run(t, Optimizer.Steel, A);
-        Assert.Empty(r.Group(CheckReport.StabilityGroup));
-        Assert.Contains(r.Notes, n => n.StartsWith("Stability: not in this overview"));
+        Assert.True(sw.Elapsed.TotalSeconds < 60, $"{sw.Elapsed.TotalSeconds} s");   // was about 2 minutes with the dense eigen solver
+        var whole = r.Group(CheckReport.StabilityGroup).Single(x => x.Item == "whole truss");
+        Assert.InRange(whole.Capacity, 1.0, 3.0);
+        Assert.False(r.Ok);
+    }
+
+    [Fact]
+    public void Subspace_iteration_gives_the_same_buckling_modes_as_the_dense_solver()
+    {
+        // KUBO 2D with 4 elements per member: about 600 unknowns, so the default is subspace iteration
+        var t = Design("KUBO");
+        var c = FrameCheck.Loaded(t, Optimizer.Steel, A, Solver.JointType.SemiRigid, 1.5, out var o);
+        var sub = Solver.StabilitySolver.Buckling(c, o, 12, 0, dense: false);
+        var full = Solver.StabilitySolver.Buckling(c, o, 12, 0, dense: true);
+        Assert.True(sub.Dofs > Solver.StabilitySolver.DenseEigenMax);
+        Assert.Equal(12, sub.Modes.Count);
+        for (int k = 0; k < 12; k++)
+        {
+            Assert.Equal(full.Modes[k].Lambda, sub.Modes[k].Lambda, 1e-6 * full.Modes[k].Lambda);
+            Assert.Equal(full.Modes[k].Global, sub.Modes[k].Global);
+        }
+        foreach (var (m, ncr) in full.Ncr)
+            if (ncr is double v) Assert.Equal(v, sub.Ncr[m]!.Value, 1e-6 * v);
     }
 }

@@ -55,9 +55,9 @@ public static class CheckReport
 
     public static readonly string[] Groups = { Member, MemberEnd, SpliceGroup, Gusset, NodeBolt, Deflection, StabilityGroup };
 
-    /// <summary>Above this many members the stability check is left out of the overview (KUBO 3D, 144 members: about 2 minutes);
-    /// the stability window runs it on its own.</summary>
-    public const int StabilityMaxMembers = 60;
+    /// <summary>Above this many members the stability check is left out of the overview; the stability window runs it on its own.
+    /// KUBO 3D (144 members) takes about 1.5 s since the subspace solver (it was about 2 minutes).</summary>
+    public const int StabilityMaxMembers = 200;
 
     /// <param name="stability">Joint model for the stability check (default semi-rigid, as the App: 1 bolt per end is a hinge);
     /// null leaves it out.</param>
