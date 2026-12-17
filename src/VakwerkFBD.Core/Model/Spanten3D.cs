@@ -95,10 +95,16 @@ public static class Spanten3D
         foreach (int k in velden)
             foreach (var nm in onder)
                 if (!bovenSet.Contains(nm)) kand.Add(("gording", Naam(nm, k), Naam(nm, k + 1)));
+        // cross bracing in the outline panels: only between outline nodes that a member joins (a chord member), or that lie at the
+        // same height (e.g. two supports on the floor). Consecutive outline nodes by x are not always neighbours: with tower legs
+        // the bottom outline runs from the foot of a leg up to the bottom chord, and a brace there crosses the whole structure.
+        var staafPaar = new HashSet<(string, string)>(t2.Members.SelectMany(m => new[] { (m.A, m.B), (m.B, m.A) }));
+        bool Rand(string a, string b) => staafPaar.Contains((a, b)) || Math.Abs(t2.P(a).Y - t2.P(b).Y) < 1e-6;
         foreach (var rij in new[] { boven, onder })
             foreach (int k in volgorde)
                 for (int i = 0; i + 1 < rij.Count; i++)
                 {
+                    if (!Rand(rij[i], rij[i + 1])) continue;
                     kand.Add(("verband", Naam(rij[i], k), Naam(rij[i + 1], k + 1)));
                     kand.Add(("verband", Naam(rij[i + 1], k), Naam(rij[i], k + 1)));
                 }
@@ -108,13 +114,35 @@ public static class Spanten3D
                 kand.Add(("verband", Naam(m.A, k), Naam(m.B, k + 1)));
                 kand.Add(("verband", Naam(m.B, k), Naam(m.A, k + 1)));
             }
+        // floor bracing between neighbouring supports at the same height (a leg foot on a roller is otherwise free to swing)
+        foreach (int k in volgorde)
+            for (int j = 0; j + 1 < sup.Count; j++)
+                if (Math.Abs(t2.P(sup[j]).Y - t2.P(sup[j + 1]).Y) < 1e-6)
+                {
+                    kand.Add(("verband", Naam(sup[j], k), Naam(sup[j + 1], k + 1)));
+                    kand.Add(("verband", Naam(sup[j + 1], k), Naam(sup[j], k + 1)));
+                }
+        // last resort, only used where the above leave a mechanism (e.g. the inner nodes of tower legs): a purlin at every other
+        // node and a brace along every chord member that is not yet a candidate
+        foreach (int k in velden)
+            foreach (var nm in t2.NodeNames)
+                if (!bovenSet.Contains(nm) && !onderSet.Contains(nm)) kand.Add(("gording", Naam(nm, k), Naam(nm, k + 1)));
+        foreach (int k in volgorde)
+            foreach (var m in t2.Members.Except(web))
+            {
+                kand.Add(("verband", Naam(m.A, k), Naam(m.B, k + 1)));
+                kand.Add(("verband", Naam(m.B, k), Naam(m.A, k + 1)));
+            }
         // with project requirements: no purlin or brace through a free space or the load shape (e.g. KUBO walls right against the free space)
         if (uit.Eisen is not null) kand = kand.Where(c => !uit.HasNode(c.a) || !uit.HasNode(c.b) || AutoMembers.Allowed(uit, c.a, c.b)).ToList();
         var (g, v, volledig) = VulAanTotBepaald(uit, kand);
         var det = uit.GetDeterminacy();
-        bool stabiel = det.Degree == 0 && volledig;
+        // stable = no mechanism (full rank). A statically indeterminate 3D model is stable too: with tower legs the trusses
+        // themselves are already indeterminate, and the purlins and bracing only make the whole determinate on top of that.
+        bool stabiel = volledig;
         string tekst = $"{aantal} trusses, {g} purlins, {v} bracing members. {det.Text}.";
         if (!stabiel) tekst += " Not all nodes could be stabilised: add bracing yourself.";
+        else if (det.Degree > 0) tekst += " Stable: the extra members are in the trusses themselves (they are already statically indeterminate in 2D).";
         return (uit, new Spanten3DInfo(g, v, stabiel, tekst));
     }
 

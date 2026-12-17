@@ -6,12 +6,13 @@ namespace VakwerkFBD.Core.Design;
 /// <summary>Bolted member-end connection settings (EN 1993-1-8 / EN 1999-1-1 style checks).</summary>
 public class ConnectionSettings
 {
-    /// <summary>Bolt diameter [mm] (M4 / M5 in the project).</summary>
-    public int BoltDiameter { get; set; } = 4;
-    /// <summary>Bolts per member end.</summary>
+    /// <summary>Bolt diameter [mm]. Default M5, the bolt of the project (M4 / M5 allowed).</summary>
+    public int BoltDiameter { get; set; } = 5;
+    /// <summary>Bolts per member end (most allowed). Default 2: the optimizer then uses 1 bolt per end where that is enough
+    /// (OptimizerSettings.SingleBoltIfPossible) and stores the choice in the model.</summary>
     public int BoltsPerEnd { get; set; } = 2;
     /// <summary>Bolt ultimate strength [N/mm2] (8.8 = 800, 10.9 = 1000).</summary>
-    public double BoltFub { get; set; } = 800;
+    public double BoltFub { get; set; } = 1000;
     /// <summary>Shear factor alpha_v (EN 1993-1-8 table 3.4 / EN 1993-1-3 table 8.4): 0.6 for classes 4.6, 5.6 and 8.8;
     /// 0.5 for 4.8, 5.8, 6.8 and 10.9. null = derived from BoltFub (1000 = 10.9 gives 0.5, otherwise 0.6).</summary>
     public double? BoltAlphaV { get; set; }
@@ -19,14 +20,16 @@ public class ConnectionSettings
     public double AlphaV => BoltAlphaV ?? (BoltFub >= 1000 ? 0.5 : 0.6);
     /// <summary>End distance e1 [mm] (from hole centre to member end).</summary>
     public double EndDistance { get; set; } = 10;
-    /// <summary>Hole clearance [mm]: hole diameter = d + clearance.</summary>
+    /// <summary>Hole clearance [mm]: hole diameter d0 = d + clearance (default 0.5: M5 in a 5.5 mm hole). Used for the bearing,
+    /// the edge distances, the net section in the member check and the bolt slip.</summary>
     public double HoleClearance { get; set; } = 0.5;
     /// <summary>false (default): the members are bolted directly onto each other - web members onto the chord, purlins and bracing
     /// onto the chord flange - without gusset plates or bent tabs. true: gusset plates at nodes with 3+ members and bent tabs.</summary>
     public bool GussetPlates { get; set; }
     /// <summary>Gusset plate area per member end [mm2] (only nodes with 3 or more members get a gusset).</summary>
     public double GussetAreaPerEnd { get; set; } = 1200;
-    /// <summary>Gusset plate thickness [mm].</summary>
+    /// <summary>Gusset plate thickness [mm] wanted; the thickness used is the nearest sheet that exists in the plate material,
+    /// not thicker (GussetCheck.Thickness: DC01 only comes in 1 and 1.5 mm).</summary>
     public double GussetThickness { get; set; } = 2.0;
     /// <summary>Include gusset plates and bolts in the structure mass.</summary>
     public bool IncludeMass { get; set; } = true;
@@ -123,6 +126,16 @@ public static class Connections
             fb = 2.5 * ab * mat.Fu * d * t / gM2;
         }
         fb *= Math.Max(1, p.Pieces);                                                // bearing in the member wall(s)
+        if (thin)
+        {
+            // EN 1993-1-3 table 8.4 also asks e2 >= 1.5 d0 and p1 >= 3 d0 (more than the 1.2 d0 and 2.2 d0 of EN 1993-1-8 that
+            // Manufacture uses for the face width and the pitch): the bolt sits in the middle of the face, so e2 = face / 2
+            double e2 = Manufacture.BoltFace(p) / 2;
+            if (!double.IsInfinity(e2) && e2 < 1.5 * d0 - 1e-9)
+                notes.Add($"edge distance e2 = {e2:0.#} mm is below the {1.5 * d0:0.#} mm (1.5 d0) of EN 1993-1-3 table 8.4");
+            if (s.BoltsPerEnd >= 2 && Manufacture.Pitch(s) < 3 * d0 - 1e-9)
+                notes.Add($"pitch p1 = {Manufacture.Pitch(s):0.#} mm is below the {3 * d0:0.#} mm (3 d0) of EN 1993-1-3 table 8.4");
+        }
         double e1Min = thin ? 1.0 * d0 : 1.2 * d0;
         if (s.EndDistance < e1Min) notes.Add($"end distance e1 = {s.EndDistance:0.#} mm is below the minimum {e1Min:0.#} mm ({(thin ? "1.0" : "1.2")} d0)");
         int n = Math.Max(1, s.BoltsPerEnd);
@@ -133,8 +146,10 @@ public static class Connections
     }
 
     /// <summary>Total connection mass [kg]: bolts at every member end; with gusset plates also the plates (nodes with 3+ members) and tabs.</summary>
-    public static double Mass(Truss t, ConnectionSettings s, double gussetDensity)
+    /// <param name="gussetThickness">Plate thickness [mm]; null = GussetThickness (see GussetCheck.Thickness for the sheet that exists).</param>
+    public static double Mass(Truss t, ConnectionSettings s, double gussetDensity, double? gussetThickness = null)
     {
+        double tp = gussetThickness ?? s.GussetThickness;
         if (!s.IncludeMass) return 0;
         double bolts = 2.0 * t.Members.Count * s.BoltsPerEnd * BoltSetMass(s.BoltDiameter);
         if (!s.GussetPlates) return bolts;                       // bolted directly: no plates, no tabs
@@ -142,11 +157,11 @@ public static class Connections
         foreach (var n in t.NodeNames)
         {
             int k = t.Members.Count(m => m.Has(n) && !Manufacture.NeedsTabs(t, m));     // members in the truss plane; the others get bent tabs
-            if (k >= 3) gussets += k * s.GussetAreaPerEnd * s.GussetThickness * 1e-9 * gussetDensity;
+            if (k >= 3) gussets += k * s.GussetAreaPerEnd * tp * 1e-9 * gussetDensity;
         }
         // 3D: bent tabs at both ends of every member that leaves the truss plane
-        var (tw, tl) = Manufacture.TabSize(s, s.GussetThickness);
-        double tabs = t.Members.Count(m => Manufacture.NeedsTabs(t, m)) * 2 * tw * tl * s.GussetThickness * 1e-9 * gussetDensity;
+        var (tw, tl) = Manufacture.TabSize(s, tp);
+        double tabs = t.Members.Count(m => Manufacture.NeedsTabs(t, m)) * 2 * tw * tl * tp * 1e-9 * gussetDensity;
         return bolts + gussets + tabs;
     }
 }

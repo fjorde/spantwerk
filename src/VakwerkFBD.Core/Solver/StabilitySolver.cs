@@ -384,7 +384,13 @@ public static class StabilitySolver
         return 2;
     }
 
-    public static BucklingResult Buckling(Truss t, FrameOptions o, int modes = 12, int nsub = 0)
+    /// <summary>Up to this many unknowns the buckling modes come from the full dense eigen decomposition (exactly as before);
+    /// above it from subspace iteration, which only looks for the lowest modes (10 to 100 times faster on 3D models).</summary>
+    public const int DenseEigenMax = 300;
+
+    /// <param name="dense">null: dense up to <see cref="DenseEigenMax"/> unknowns, subspace above; true / false forces one
+    /// method (for comparison tests).</param>
+    public static BucklingResult Buckling(Truss t, FrameOptions o, int modes = 12, int nsub = 0, bool? dense = null)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         if (t.NodeCount < 2 || t.Members.Count == 0) throw new InvalidOperationException("Model too small: at least 2 nodes and 1 member are needed.");
@@ -392,9 +398,33 @@ public static class StabilitySolver
         var me = Build(t, o, nsub);
         int n = me.Neq;
         var K = Stiffness(me);
+        var res = new BucklingResult { Subdivisions = nsub, Dofs = n };
+        if (dense ?? n <= DenseEigenMax) BucklingDense(t, me, K, n, modes, res);
+        else BucklingSubspace(t, me, K, n, modes, res);
+        foreach (var m in t.Members)
+        {
+            res.Ncr[m] = null;
+            if (res.N[m] >= -1e-12) continue;
+            for (int i = 0; i < res.Modes.Count; i++)
+            {
+                var md = res.Modes[i];
+                double p = md.Participation.TryGetValue(m, out var v) ? v : 0, pmax = md.Participation.Values.DefaultIfEmpty(0).Max();
+                if (p >= 0.25 * pmax && p > 1e-6)
+                {
+                    res.Ncr[m] = md.Lambda * -res.N[m];
+                    res.ModeOf[m] = i;
+                    break;
+                }
+            }
+        }
+        res.MillisecondsUsed = sw.Elapsed.TotalMilliseconds;
+        return res;
+    }
+
+    static void BucklingDense(Truss t, Mesh me, double[] K, int n, int modes, BucklingResult res)
+    {
         var u = Solve(K, n, me.F, "Mechanism: the stiffness matrix is singular.\nThe structure is not stable (too few members or supports).");
         AxialForces(me, u);
-        var res = new BucklingResult { Subdivisions = nsub, Dofs = n };
         foreach (var m in t.Members) res.N[m] = me.Subs.Where(s => s.M == m).Average(s => s.N);
 
         // K = L Lᵀ ; C = L⁻¹ (−K_G) L⁻ᵀ
@@ -429,24 +459,226 @@ public static class StabilitySolver
             Backward(Lc, n, y);                    // φ = L⁻ᵀ y
             res.Modes.Add(MakeMode(t, me, y, 1.0 / mu[idx]));
         }
-        foreach (var m in t.Members)
+    }
+
+    /// <summary>K factored once (envelope Cholesky on all cores); the lowest modes of C = L⁻¹(−K_G)L⁻ᵀ by subspace iteration with
+    /// Rayleigh-Ritz: only C·Y is needed (two block triangular solves and a sparse K_G product), never C itself. The p largest
+    /// eigenvalues by size converge; the positive ones among them are the lowest buckling modes. When fewer positive modes than
+    /// asked are found the subspace is made larger (tension members give negative eigenvalues that can crowd it).</summary>
+    static void BucklingSubspace(Truss t, Mesh me, double[] K, int n, int modes, BucklingResult res)
+    {
+        // renumber the unknowns (reverse Cuthill-McKee) so the envelope of K, and with it the factor, is narrow
+        var perm = ReverseCuthillMcKee(K, n);             // perm[new] = old
+        var Kp = Permute(K, n, perm);
+        var f = Factor(Kp, n, "Mechanism: the stiffness matrix is singular.\nThe structure is not stable (too few members or supports).",
+                       "Mechanism: the stiffness matrix is not positive definite.");
+        var Fp = new double[n];
+        for (int k = 0; k < n; k++) Fp[k] = me.F[perm[k]];
+        var up = f.Solve(Fp);
+        var u = new double[n];
+        for (int k = 0; k < n; k++) u[perm[k]] = up[k];
+        AxialForces(me, u);
+        foreach (var m in t.Members) res.N[m] = me.Subs.Where(s => s.M == m).Average(s => s.N);
+        var Gp = Permute(Geometric(me), n, perm);
+        var (rowPtr, colIdx, val) = Csr(Gp, n, -1.0);
+
+        int p = Math.Min(n, Math.Max(3 * modes, modes + 16));
+        for (int attempt = 0; ; attempt++)
         {
-            res.Ncr[m] = null;
-            if (res.N[m] >= -1e-12) continue;
-            for (int i = 0; i < res.Modes.Count; i++)
+            var found = Subspace(f, rowPtr, colIdx, val, n, p, modes, out bool full);
+            // fewer positive modes than asked: tension members give negative eigenvalues that can fill the subspace, so try a
+            // larger one (twice at most); a model with fewer compressed members simply has fewer modes
+            if (found.Count >= modes || p >= n || attempt >= 2)
             {
-                var md = res.Modes[i];
-                double p = md.Participation.TryGetValue(m, out var v) ? v : 0, pmax = md.Participation.Values.DefaultIfEmpty(0).Max();
-                if (p >= 0.25 * pmax && p > 1e-6)
+                foreach (var (mu, phiP) in found)
                 {
-                    res.Ncr[m] = md.Lambda * -res.N[m];
-                    res.ModeOf[m] = i;
-                    break;
+                    var phi = new double[n];
+                    for (int k = 0; k < n; k++) phi[perm[k]] = phiP[k];
+                    res.Modes.Add(MakeMode(t, me, phi, 1.0 / mu));
+                }
+                return;
+            }
+            p = Math.Min(n, 2 * p);
+        }
+    }
+
+    /// <summary>Reverse Cuthill-McKee order of the graph of the non-zeros of A: perm[new index] = old index.</summary>
+    static int[] ReverseCuthillMcKee(double[] A, int n)
+    {
+        var adj = new List<int>[n];
+        for (int i = 0; i < n; i++)
+        {
+            adj[i] = new List<int>();
+            int ri = i * n;
+            for (int j = 0; j < n; j++) if (j != i && A[ri + j] != 0) adj[i].Add(j);
+        }
+        var order = new List<int>(n);
+        var seen = new bool[n];
+        while (order.Count < n)
+        {
+            // start each component at a node of least degree
+            int start = -1;
+            for (int i = 0; i < n; i++) if (!seen[i] && (start < 0 || adj[i].Count < adj[start].Count)) start = i;
+            var q = new Queue<int>();
+            q.Enqueue(start); seen[start] = true;
+            while (q.Count > 0)
+            {
+                int v = q.Dequeue();
+                order.Add(v);
+                foreach (int w in adj[v].Where(w => !seen[w]).OrderBy(w => adj[w].Count))
+                {
+                    seen[w] = true;
+                    q.Enqueue(w);
                 }
             }
         }
-        res.MillisecondsUsed = sw.Elapsed.TotalMilliseconds;
-        return res;
+        order.Reverse();
+        return order.ToArray();
+    }
+
+    /// <summary>P A Pᵀ: B[i, j] = A[perm[i], perm[j]].</summary>
+    static double[] Permute(double[] A, int n, int[] perm)
+    {
+        var B = new double[n * n];
+        SpdFactor.For(0, n, i =>
+        {
+            int ri = perm[i] * n, bi = i * n;
+            for (int j = 0; j < n; j++) B[bi + j] = A[ri + perm[j]];
+        });
+        return B;
+    }
+
+    /// <summary>Subspace iteration for the largest positive eigenvalues μ of C; returns (μ, φ = L⁻ᵀ y) largest μ first.
+    /// full: the subspace is filled with converged eigenvalues, so more positive ones may lie below it.</summary>
+    static List<(double mu, double[] phi)> Subspace(SpdFactor f, int[] rowPtr, int[] colIdx, double[] val, int n, int p, int modes, out bool full)
+    {
+        var rnd = new Random(1);
+        var Y = new double[n * p];
+        for (int i = 0; i < Y.Length; i++) Y[i] = rnd.NextDouble() - 0.5;
+        Orthonormalize(Y, n, p);
+        var W = new double[n * p];
+        double[] theta = Array.Empty<double>();
+        double[] S = Array.Empty<double>();
+        double[] CX = new double[n * p], X = new double[n * p];
+        List<int> wanted = new();
+        double scale = 0;
+        full = false;
+        int it = 0;
+        for (; it < 400; it++)
+        {
+            // W = C Y = L⁻¹ (−K_G) L⁻ᵀ Y
+            var Z = (double[])Y.Clone();
+            f.BackwardBlock(Z, p);
+            Array.Clear(W);
+            SpdFactor.For(0, n, i =>
+            {
+                for (int k = rowPtr[i]; k < rowPtr[i + 1]; k++) SpdFactor.Axpy(val[k], Z, colIdx[k] * p, W, i * p, p);
+            });
+            f.ForwardBlock(W, p);
+            // Rayleigh-Ritz: H = Yᵀ W
+            var H = new double[p * p];
+            for (int a = 0; a < p; a++)
+                for (int b = a; b < p; b++)
+                {
+                    double v = 0;
+                    for (int i = 0; i < n; i++) v += Y[i * p + a] * W[i * p + b];
+                    H[a * p + b] = v; H[b * p + a] = v;
+                }
+            for (int a = 0; a < p; a++)
+                for (int b = a + 1; b < p; b++) { double v = (H[a * p + b] + H[b * p + a]) / 2; H[a * p + b] = v; H[b * p + a] = v; }
+            (theta, S) = SymmetricEigen(H, p);
+            // Ritz vectors X = Y S and C X = W S
+            Array.Clear(X); Array.Clear(CX);
+            SpdFactor.For(0, n, i =>
+            {
+                for (int a = 0; a < p; a++)
+                {
+                    double y = Y[i * p + a], w = W[i * p + a];
+                    for (int c = 0; c < p; c++) { double sac = S[a * p + c]; X[i * p + c] += y * sac; CX[i * p + c] += w * sac; }
+                }
+            });
+            scale = theta.Length == 0 ? 0 : theta.Max(Math.Abs);
+            var th = theta;
+            double thr = 1e-9 * Math.Max(scale, 1e-300);
+            wanted = Enumerable.Range(0, p).Where(c => th[c] > thr).OrderByDescending(c => th[c]).Take(modes).ToList();
+            // converged: residual ‖C x − θ x‖ small for every wanted Ritz pair (x has unit length)
+            bool done = it > 0;
+            int convergedAll = 0;
+            for (int c = 0; c < p; c++)
+            {
+                double r = 0;
+                for (int i = 0; i < n; i++) { double d = CX[i * p + c] - th[c] * X[i * p + c]; r += d * d; }
+                bool ok = Math.Sqrt(r) <= 1e-8 * Math.Max(scale, 1e-300);
+                if (ok) convergedAll++;
+                else if (wanted.Contains(c)) done = false;
+            }
+            full = convergedAll == p;
+            if (done) break;
+            // next subspace: C X, orthonormalized
+            Array.Copy(CX, Y, Y.Length);
+            Orthonormalize(Y, n, p);
+        }
+        var outp = new List<(double, double[])>();
+        foreach (int c in wanted)
+        {
+            var y = new double[n];
+            for (int i = 0; i < n; i++) y[i] = X[i * p + c];
+            f.BackwardInPlace(y);                  // φ = L⁻ᵀ y
+            int imax = 0;
+            for (int i = 1; i < n; i++) if (Math.Abs(y[i]) > Math.Abs(y[imax])) imax = i;
+            if (y[imax] < 0) for (int i = 0; i < n; i++) y[i] = -y[i];   // a fixed sign, so the imperfection does not depend on the run
+            outp.Add((theta[c], y));
+        }
+        return outp;
+    }
+
+    /// <summary>Modified Gram-Schmidt on the p columns of Y (n × p, row-major).</summary>
+    static void Orthonormalize(double[] Y, int n, int p)
+    {
+        for (int c = 0; c < p; c++)
+        {
+            for (int pass = 0; pass < 2; pass++)
+                for (int b = 0; b < c; b++)
+                {
+                    double d = 0;
+                    for (int i = 0; i < n; i++) d += Y[i * p + b] * Y[i * p + c];
+                    for (int i = 0; i < n; i++) Y[i * p + c] -= d * Y[i * p + b];
+                }
+            double nr = 0;
+            for (int i = 0; i < n; i++) nr += Y[i * p + c] * Y[i * p + c];
+            nr = Math.Sqrt(nr);
+            if (nr < 1e-300)
+            {
+                for (int i = 0; i < n; i++) Y[i * p + c] = ((i * 7919 + c * 104729) % 1000) / 1000.0 - 0.5;   // degenerate: new direction
+                c--;
+                continue;
+            }
+            for (int i = 0; i < n; i++) Y[i * p + c] /= nr;
+        }
+    }
+
+    /// <summary>Sparse copy (CSR) of a dense matrix, times a factor.</summary>
+    static (int[] rowPtr, int[] colIdx, double[] val) Csr(double[] A, int n, double factor)
+    {
+        var rp = new int[n + 1];
+        var ci = new List<int>();
+        var vv = new List<double>();
+        for (int i = 0; i < n; i++)
+        {
+            int ri = i * n;
+            for (int j = 0; j < n; j++) if (A[ri + j] != 0) { ci.Add(j); vv.Add(factor * A[ri + j]); }
+            rp[i + 1] = ci.Count;
+        }
+        return (rp, ci.ToArray(), vv.ToArray());
+    }
+
+    /// <summary>Cholesky factor of K, or the mechanism message: "singular" when the matrix is singular, else "not positive definite".</summary>
+    static SpdFactor Factor(double[] K, int n, string singular, string notPd)
+    {
+        var f = SpdFactor.Factor(K, n);
+        if (f is not null) return f;
+        Solve(K, n, new double[n], singular);      // throws when singular
+        throw new InvalidOperationException(notPd);
     }
 
     static BucklingMode MakeMode(Truss t, Mesh me, double[] phi, double lambda)
@@ -491,7 +723,19 @@ public static class StabilitySolver
         var me = Build(t, o, nsub);
         int n = me.Neq;
         var K = Stiffness(me);
-        var u1 = Solve(K, n, me.F, "Mechanism: the stiffness matrix is singular.");
+        // one renumbering (reverse Cuthill-McKee) for every factor: K_G has the pattern of K
+        var perm = ReverseCuthillMcKee(K, n);
+        double[] SolveP(SpdFactor fac, double[] b)
+        {
+            var bp = new double[n];
+            for (int k = 0; k < n; k++) bp[k] = b[perm[k]];
+            var xp = fac.Solve(bp);
+            var x = new double[n];
+            for (int k = 0; k < n; k++) x[perm[k]] = xp[k];
+            return x;
+        }
+        var Kp = Permute(K, n, perm);
+        var u1 = SolveP(Factor(Kp, n, "Mechanism: the stiffness matrix is singular.", "Mechanism: the stiffness matrix is singular."), me.F);
         AxialForces(me, u1);
         // imperfection as unknown vector: translations from the mode shape along the members, rotations 0
         var u0 = new double[n];
@@ -512,18 +756,14 @@ public static class StabilitySolver
         for (int it = 1; it <= 40; it++)
         {
             var G = Geometric(me);
-            var KT = (double[])K.Clone();
-            for (int i = 0; i < KT.Length; i++) KT[i] += G[i];
             var rhs = (double[])me.F.Clone();
-            for (int i = 0; i < n; i++)
-            {
-                double s = 0;
-                for (int j = 0; j < n; j++) s += G[i * n + j] * u0[j];
-                rhs[i] -= s;
-            }
-            var a = (double[])KT.Clone();
-            if (!Cholesky(a, n)) throw new InvalidOperationException("Unstable: under this load the structure buckles (second-order stiffness not positive definite).");
-            u = Solve(KT, n, rhs, "Unstable under this load.");
+            SpdFactor.For(0, n, i => rhs[i] -= SpdFactor.Dot(G, i * n, u0, 0, n));
+            // K_T = K + K_G, renumbered; one Cholesky both checks stability and solves
+            var KTp = Permute(G, n, perm);
+            for (int i = 0; i < KTp.Length; i++) KTp[i] += Kp[i];
+            var fac = SpdFactor.Factor(KTp, n)
+                      ?? throw new InvalidOperationException("Unstable: under this load the structure buckles (second-order stiffness not positive definite).");
+            u = SolveP(fac, rhs);
             AxialForces(me, u);
             res.Iterations = it;
             double dmax = 0, nmax = 1e-9;

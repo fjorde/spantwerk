@@ -22,6 +22,14 @@ public class AnalysisSettings
     public double BetaFor(Member m) => BetaPerMember is not null && BetaPerMember.TryGetValue(m, out var b) ? b : Beta;
     /// <summary>Allowed deflection at the test load [mm] (project rule: failure above 80 mm).</summary>
     public double MaxDeflectionMm { get; set; } = 80;
+    /// <summary>Deflection with bolt slip: also count the elastic flexibility of the bolted member ends (JointStiffness,
+    /// EN 1993-1-8 table 6.11). Off by default; the strength checks never use it.</summary>
+    public bool JointFlexibility { get; set; }
+    /// <summary>Design allowance for imperfect joints [mm]: compression members are checked as if the force enters this far off
+    /// the axis (extra bending about the weak axis, as <see cref="StaafToets.Toets"/> extraExc). Default 1 mm (project choice):
+    /// the Monte Carlo (RobustSettings.JointEccentricity, 0 to 2 mm) shows that small sheet profiles lose a lot of buckling
+    /// capacity this way, and 1 mm lifts its P5 to the required load. 0 = none, as the Python version. Not an EN rule.</summary>
+    public double JointEccentricityMm { get; set; } = 1.0;
     /// <summary>Check bolts (shear, bearing) at the member ends.</summary>
     public bool CheckConnections { get; set; } = true;
     public ConnectionSettings Connections { get; set; } = new();
@@ -43,6 +51,9 @@ public record MemberEval(Member Member, string Label, double N, double L, Profie
     /// <summary>Parts and splice plates when the member is longer than one strip (null = one piece).</summary>
     public SplicePlan? Splice { get; init; }
     public double UtilSplice { get; init; }
+    /// <summary>Gusset plate check at the governing member end (null = no gusset plate at either end, or gussets off).</summary>
+    public GussetEndCheck? Gusset { get; init; }
+    public double UtilGusset { get; init; }
     /// <summary>Why the member cannot be built as drawn (bolt face too narrow, too short for its bolts), or null.</summary>
     public string? Problem { get; init; }
     public bool Buildable => Problem is null;
@@ -178,6 +189,7 @@ public static class DesignCheck
         res.ConnectionMass = connMass;
         labels ??= Naming.MemberLabels(t);
         double sf = Math.Max(s.SafetyFactor, 1e-9), dyn = Math.Max(s.DynamicFactor, 1e-9);
+        var plateMat = s.CheckConnections && s.Connections.GussetPlates ? GussetCheck.PlateMaterial(t, fallback) : null;
         foreach (var m in t.Members)
         {
             double L = t.Length(m);
@@ -193,7 +205,7 @@ public static class DesignCheck
             }
             var mat = MaterialOf(p, fallback);
             var gat = StaafToets.GatStandaard(mat);
-            var chk = StaafToets.Toets(p, mat, N * sf, L, s.BetaFor(m), gat, s.Connections.BoltsPerEnd, s.Connections.BoltDiameter);
+            var chk = StaafToets.Toets(p, mat, N * sf, L, s.BetaFor(m), gat, s.Connections.BoltsPerEnd, s.Connections.BoltDiameter, s.JointEccentricityMm, s.Connections.HoleClearance);
             ConnectionCheck? con = s.CheckConnections && p.Project ? Connections.EndCapacity(p, mat, s.Connections) : null;
             double uc = con is null ? 0 : Math.Abs(N) * sf / Math.Max(con.Capacity, 1e-9);
             double um = chk.Util;
@@ -201,21 +213,27 @@ public static class DesignCheck
             var sp = p.Project ? Splice.Plan(p, L * 1000, sheets, s.Connections) : null;
             var spCap = sp is null ? ((double cap, string mode)?)null : Splice.Capacity(sp, p, mat, s.Connections);
             double us = spCap is null ? 0 : Math.Abs(N) * sf / Math.Max(spCap.Value.cap, 1e-9);
-            double u = Math.Max(um, Math.Max(uc, us));
-            string gov = us > Math.Max(um, uc) + 1e-9 ? spCap!.Value.mode : uc > um ? con!.Mode : chk.Maatgevend;
+            // gusset plate at the member ends (only with gusset plates on); a zero member counts as compression
+            var gus = plateMat is null || !p.Project ? null : GussetCheck.ForMember(t, m, p, plateMat, s.Connections, N > 0 ? 1 : -1);
+            double ug = gus is null ? 0 : Math.Abs(N) * sf / Math.Max(gus.Capacity, 1e-9);
+            double u = Math.Max(Math.Max(um, uc), Math.Max(us, ug));
+            string gov = ug > Math.Max(Math.Max(um, uc), us) + 1e-9 ? gus!.Mode
+                       : us > Math.Max(um, uc) + 1e-9 ? spCap!.Value.mode : uc > um ? con!.Mode : chk.Maatgevend;
             // failure load factor (no safety factor): capacity in the direction the applied load pushes the member
             double lf = double.PositiveInfinity;
             if (Math.Abs(na) > 1e-12)
             {
-                var c1 = StaafToets.Toets(p, mat, Math.Sign(na), L, s.BetaFor(m), gat, s.Connections.BoltsPerEnd, s.Connections.BoltDiameter);
+                var c1 = StaafToets.Toets(p, mat, Math.Sign(na), L, s.BetaFor(m), gat, s.Connections.BoltsPerEnd, s.Connections.BoltDiameter, s.JointEccentricityMm, s.Connections.HoleClearance);
                 double cap = c1.Cap;
                 if (con is not null) cap = Math.Min(cap, con.Capacity);
                 if (spCap is not null) cap = Math.Min(cap, spCap.Value.cap);
+                if (plateMat is not null && p.Project && GussetCheck.ForMember(t, m, p, plateMat, s.Connections, Math.Sign(na)) is { } g1)
+                    cap = Math.Min(cap, g1.Capacity);
                 lf = Math.Max(0, (cap - Math.Sign(na) * ns) / (Math.Abs(na) * dyn));
             }
             double kg = p.A * 1e-6 * mat.Rho * L + (sp is null ? 0 : Splice.Mass(sp, p, mat, s.Connections));
             res.MemberMass += kg;
-            res.Members.Add(new MemberEval(m, lab, N, L, p, mat, chk, con, um, uc, u, gov, kg, lf) { Splice = sp, UtilSplice = us, Problem = Manufacture.Problem(t, m, p, s.Connections)
+            res.Members.Add(new MemberEval(m, lab, N, L, p, mat, chk, con, um, uc, u, gov, kg, lf) { Splice = sp, UtilSplice = us, Gusset = gus, UtilGusset = ug, Problem = Manufacture.Problem(t, m, p, s.Connections)
                 ?? (t.Eisen is { MaxStaaf: > 0 } eis && L > eis.MaxStaaf + 1e-9
                     ? $"{L * 1000:0} mm is longer than one strip of {eis.MaxStaaf * 1000:0} mm: add a node (no splices)" : null) });
         }
@@ -246,6 +264,7 @@ public static class DesignCheck
     {
         if (!s.Connections.IncludeMass || t.Members.Count == 0) return 0;
         var mats = t.Members.Select(m => MaterialOf(ProfileOf(t, m), fallback)).GroupBy(x => x.Rho).OrderByDescending(g => g.Count()).First().Key;
-        return Connections.Mass(t, s.Connections, mats);
+        double tp = GussetCheck.Thickness(s.Connections, GussetCheck.PlateMaterial(t, fallback));
+        return Connections.Mass(t, s.Connections, mats, tp);
     }
 }

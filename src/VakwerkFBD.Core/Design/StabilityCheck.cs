@@ -59,6 +59,18 @@ public class StabilityResult
 ///    no imperfection when there is no global mode; the members are then checked for N + M with β = 1 (EN 1993-1-1 5.2.2(7)b).</summary>
 public static class StabilityCheck
 {
+    /// <summary>Only the linear buckling analysis under the design load (no second order, no member checks): αcr of the lowest
+    /// global mode, +∞ when the lowest modes are all member modes. For the Monte Carlo and quick screening.</summary>
+    /// <param name="nsub">Elements per member. 1 (default) is 10 to 100 times faster and gives the global modes within a few
+    /// per cent (Octatube 2D: 2.79 against 2.63; the 3D models the same), but cannot show a member buckling between its nodes,
+    /// which the member check covers. 0 = as the full stability check.</param>
+    public static double AlphaCrGlobal(Truss t, Materiaal fallback, AnalysisSettings s, JointType joints, int nsub = 1)
+    {
+        s = s.For(t);
+        var c = FrameCheck.Loaded(t, fallback, s, joints, Math.Max(s.SafetyFactor, 1e-9), out var o);
+        return StabilitySolver.Buckling(c, o, 12, nsub).AlphaCrGlobal;
+    }
+
     public static StabilityResult Run(Truss t, Materiaal fallback, AnalysisSettings s, JointType joints,
                                       IReadOnlyDictionary<Member, string>? labels = null)
     {
@@ -109,8 +121,8 @@ public static class StabilityCheck
             }
             int nb = Math.Max(1, s.Connections.BoltsPerEnd);
             var gat = StaafToets.GatStandaard(mat);
-            double u1 = StaafToets.Toets(p, mat, NEd, L, s.Beta, gat, nb, s.Connections.BoltDiameter).Util;
-            var cm = StaafToets.Toets(p, mat, NEd, L, beta ?? s.Beta, gat, nb, s.Connections.BoltDiameter);
+            double u1 = StaafToets.Toets(p, mat, NEd, L, s.Beta, gat, nb, s.Connections.BoltDiameter, s.JointEccentricityMm, s.Connections.HoleClearance).Util;
+            var cm = StaafToets.Toets(p, mat, NEd, L, beta ?? s.Beta, gat, nb, s.Connections.BoltDiameter, s.JointEccentricityMm, s.Connections.HoleClearance);
             double? u2 = null;
             double n2 = 0, m2 = 0;
             string gov = cm.Maatgevend;

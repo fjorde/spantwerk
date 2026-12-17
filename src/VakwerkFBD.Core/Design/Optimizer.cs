@@ -170,7 +170,7 @@ public static class Optimizer
         if (sheets is not null && c.Profile.Project && Splice.Plan(c.Profile, L * 1000, sheets, a.Connections) is SplicePlan sp
             && Math.Abs(N) * a.SafetyFactor > maxUtil * Splice.Capacity(sp, c.Profile, c.Material, a.Connections).cap) return false;
         var gat = StaafToets.GatStandaard(c.Material);
-        var chk = StaafToets.Toets(c.Profile, c.Material, N * a.SafetyFactor, L, a.Beta, gat, a.Connections.BoltsPerEnd, a.Connections.BoltDiameter);
+        var chk = StaafToets.Toets(c.Profile, c.Material, N * a.SafetyFactor, L, a.Beta, gat, a.Connections.BoltsPerEnd, a.Connections.BoltDiameter, a.JointEccentricityMm, a.Connections.HoleClearance);
         if (!(chk.Util <= maxUtil && chk.LamOk && chk.Toegestaan)) return false;
         if (!a.CheckConnections) return true;
         var con = Connections.EndCapacity(c.Profile, c.Material, a.Connections);

@@ -127,7 +127,7 @@ public class FrameTests
     [Fact]
     public void Bolt_group_stiffness_follows_EN_1993_1_8_and_one_bolt_is_a_hinge()
     {
-        var c = new ConnectionSettings { BoltDiameter = 4, BoltsPerEnd = 2 };
+        var c = new ConnectionSettings { BoltDiameter = 4, BoltsPerEnd = 2, BoltFub = 800 };
         Assert.Equal(12800, FrameCheck.BoltStiffness(c), 6);            // 16·4²·800/16 N/mm
         Assert.Equal(12800 * 72 * 1e-6, FrameCheck.EndSpring(c), 9);    // pitch 12 mm: Σr² = 2·6²
         Assert.Equal(0, FrameCheck.EndSpring(new ConnectionSettings { BoltsPerEnd = 1 }));
