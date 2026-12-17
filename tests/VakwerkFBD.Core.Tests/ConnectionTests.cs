@@ -77,3 +77,20 @@ public class M5DefaultTests
         Assert.Equal(2 * (e2 - 0.5 * 5.5) * 1.5 * Optimizer.Steel.Fu / 1.25 / 1000, klein!.Value, 9);
     }
 }
+
+public class ThinSheetDistanceTests
+{
+    [Fact]
+    public void Thin_sheet_notes_an_edge_distance_below_1_5_d0_and_a_pitch_below_3_d0()
+    {
+        var c = new ConnectionSettings { BoltDiameter = 5, BoltFub = 1000, BoltsPerEnd = 2, EndDistance = 10 };   // d0 = 5.5
+        // 15 x 15 x 1.5 angle: face 13.5 mm, e2 = 6.75 mm < 8.25 mm; pitch max(2.2 d0, 3 d) = 15 mm < 16.5 mm
+        var smal = Connections.EndCapacity(Profielen.Maak("hoek", 15, 15, 1.5, Optimizer.Steel), Optimizer.Steel, c);
+        Assert.Contains(smal.Notes, n => n.StartsWith("edge distance e2 = 6.8 mm"));
+        Assert.Contains(smal.Notes, n => n.StartsWith("pitch p1 = 15 mm"));
+        // 20 x 20 x 1.5 angle: face 18.5 mm, e2 = 9.25 mm: fine; 1 bolt per end: no pitch
+        c.BoltsPerEnd = 1;
+        var breed = Connections.EndCapacity(Profielen.Maak("hoek", 20, 20, 1.5, Optimizer.Steel), Optimizer.Steel, c);
+        Assert.DoesNotContain(breed.Notes, n => n.StartsWith("edge distance") || n.StartsWith("pitch"));
+    }
+}

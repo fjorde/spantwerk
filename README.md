@@ -60,6 +60,7 @@ assets/                     logo, pictogram (.ico), installer-afbeeldingen  (pyt
 installer/Spantwerk.iss     Inno Setup-script
 src/VakwerkFBD.Core/        rekenkern: Model, Solver, IO (vwp, STEP), Project (eisen, sjablonen), Sterkte (materialen, profielen, toets)
 src/VakwerkFBD.App/         Windows-programma (WPF): MainWindow (+ .Fase2), TrussCanvas2D, View3D, Stijl, InvoerVenster
+docs/REKENMODEL.md          het volledige rekenmodel: theorie, formules, normartikelen en grenzen
 tests/VakwerkFBD.Core.Tests/  xUnit-tests + Referentie/ (uitkomsten van de Python-versie)
 tools/maak_referentie.py    referenties opnieuw maken met de Python-versie
 ```

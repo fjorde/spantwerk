@@ -43,7 +43,7 @@ public static class BoltSlip
     {
         s = s.For(t);
         labels ??= Naming.MemberLabels(t);
-        var ea = DesignCheck.EA(t, fallback);
+        var ea = s.JointFlexibility ? JointStiffness.EA(t, fallback, s.Connections) : DesignCheck.EA(t, fallback);
         double clearance = Math.Max(s.Connections.HoleClearance, 0);
         double slip = 2.0 * Math.Clamp(fraction, 0, 1) * clearance / 1000.0;          // m per member
 
@@ -63,17 +63,24 @@ public static class BoltSlip
 
         // active set per member: +1 slipped open (tension), -1 slipped closed (compression), 0 slack (the bolts float in their
         // holes, no force; a very soft spring keeps the stiffness matrix regular)
-        const double Soft = 1e-6;
+        // In a statically determinate truss every member is needed for stability; there 1e-6 counts as zero for the solver, so the
+        // factor is raised (up to 1 %) only when the solve finds a mechanism.
+        double soft = 1e-6;
         var state = t.Members.ToDictionary(m => m, m => Sgn(elastic.Forces.GetValueOrDefault(m), thresholdKN));
         TrussResult res = elastic;
         var N = new Dictionary<Member, double>(elastic.Forces);
         var gap = t.Members.ToDictionary(m => m, _ => 0.0);
         var seen = new HashSet<string>();
-        int it = 0;
+        int it = 0, maxIt = 50 + 10 * t.Members.Count;
         bool settled = false;
-        for (; it < 50; it++)
+        // One state change per step: the member that violates its state most (a slack member whose gap has closed, or an active
+        // one whose force has the wrong sign). Changing all of them at once makes the states swing to and fro and can stop on a
+        // state that is a mechanism. If the states do not settle, the step with the smallest violation is kept.
+        TrussResult? best = null;
+        Dictionary<Member, int>? bestState = null;
+        double bestViol = double.PositiveInfinity;
+        for (; it < maxIt; it++)
         {
-            Func<Member, double> eaIt = m => state[m] == 0 ? ea(m) * Soft : ea(m);
             var l2 = new Dictionary<string, Vec3>(loads);
             void Add2(string n, Vec3 v) => l2[n] = l2.TryGetValue(n, out var o) ? o + v : v;
             foreach (var m in t.Members)
@@ -84,37 +91,55 @@ public static class BoltSlip
                 Add2(m.A, u * (-k * e));
                 Add2(m.B, u * (k * e));
             }
-            res = TrussSolver.SolveStiffness(With(t, l2), eaIt);
-            bool changed = false;
+            var tl = With(t, l2);
+            while (true)
+            {
+                try { res = TrussSolver.SolveStiffness(tl, m => state[m] == 0 ? ea(m) * soft : ea(m)); break; }
+                catch (InvalidOperationException) when (soft < 1e-2 && state.Values.Any(v => v == 0)) { soft *= 10; }
+            }
+            Member? flip = null;
+            int flipTo = 0;
+            double viol = 0;
             foreach (var m in t.Members)
             {
                 double k = ea(m) / t.Length(m);
                 double dL = Elongation(t, res, m);
-                if (state[m] == 0)
-                {
-                    N[m] = 0; gap[m] = dL;                                   // all elongation is slip
-                    int to = dL > slip + 1e-12 ? 1 : dL < -slip - 1e-12 ? -1 : 0;
-                    if (to != 0) { state[m] = to; changed = true; }
-                }
+                double v;
+                int to;
+                if (state[m] == 0) { v = Math.Abs(dL) - slip - 1e-12; to = Math.Sign(dL); }
                 else
                 {
-                    N[m] = k * (dL - state[m] * slip);
-                    gap[m] = state[m] * slip;
-                    if (Math.Sign(N[m]) == -state[m] && Math.Abs(N[m]) > thresholdKN) { state[m] = 0; changed = true; }
+                    double nm = k * (dL - state[m] * slip);
+                    v = Math.Sign(nm) == -state[m] && Math.Abs(nm) > thresholdKN ? Math.Abs(nm) / k : 0;
+                    to = 0;
                 }
+                if (v > viol) { viol = v; flip = m; flipTo = to; }
             }
-            if (!changed) { settled = true; break; }
+            if (viol < bestViol) { bestViol = viol; best = res; bestState = new Dictionary<Member, int>(state); }
+            if (flip is not Member f) { settled = true; break; }
+            state[f] = flipTo;
             if (!seen.Add(string.Concat(t.Members.Select(m => state[m] + 1)))) break;   // cycle
+        }
+        if (!settled && best is not null && bestState is not null) { res = best; state = bestState; }
+        foreach (var m in t.Members)
+        {
+            double k = ea(m) / t.Length(m);
+            double dL = Elongation(t, res, m);
+            if (state[m] == 0) { N[m] = 0; gap[m] = dL; }                       // all elongation is slip
+            else { N[m] = k * (dL - state[m] * slip); gap[m] = state[m] * slip; }
         }
 
         var result = new SlipDeflectionResult
         {
             Node = node, Direction = dir, ElasticMm = Dot(ue, dir) * 1000, WithSlipMm = Dot(U(res, node), dir) * 1000,
-            SlipPerMemberMm = slip * 1000, LimitMm = s.MaxDeflectionMm, Iterations = Math.Min(it + 1, 50),
+            SlipPerMemberMm = slip * 1000, LimitMm = s.MaxDeflectionMm, Iterations = Math.Min(it + 1, maxIt),
         };
-        if (!settled) result.Notes.Add("the slip states did not settle; the result is approximate");
+        if (!settled) result.Notes.Add(bestViol > slip
+            ? "the slip states did not settle and the truss works as a mechanism in the slip model; the deflection is not reliable"
+            : "the slip states did not settle; the result is approximate");
         int slack = state.Values.Count(v => v == 0);
         if (slack > 0) result.Notes.Add($"{slack} member(s) carry no force: their bolts float in the holes");
+        if (soft > 1e-6) result.Notes.Add($"slack members kept at {soft * 100:0.#####} % of their stiffness, else the truss is a mechanism in the slip model");
         if (clearance <= 0) result.Notes.Add("hole clearance is 0: no slip");
         if (t.Dim == 3) result.Notes.Add("3D: slip is taken along every member axis only");
 

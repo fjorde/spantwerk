@@ -1,5 +1,6 @@
 using VakwerkFBD.Core.IO;
 using VakwerkFBD.Core.Model;
+using VakwerkFBD.Core.Solver;
 using VakwerkFBD.Core.Sterkte;
 
 namespace VakwerkFBD.Core.Design;
@@ -26,6 +27,8 @@ public sealed class CheckReportResult
     public DesignResult Design { get; init; } = null!;
     public List<NodeBoltResult> NodeBolts { get; init; } = new();
     public SlipDeflectionResult? Slip { get; init; }
+    /// <summary>The stability check (αcr, second order with the sway imperfection), when it ran.</summary>
+    public StabilityResult? Stability { get; init; }
     public CheckRow? Governing => Rows.Count == 0 ? null : Rows.MaxBy(r => r.Util);
     public double MaxUtil => Governing?.Util ?? 0;
     public bool Ok => Rows.All(r => r.Ok);
@@ -40,17 +43,26 @@ public sealed class CheckReportResult
 /// <item><see cref="SpliceGroup"/>: splices of members longer than one strip;</item>
 /// <item><see cref="Gusset"/>: every check of <see cref="GussetCheck"/> at each member end with a gusset plate (gusset plates on);</item>
 /// <item><see cref="NodeBolt"/>: without gusset plates, in 2D: the one bolt per node of the bolted model (NodeBoltCheck);</item>
-/// <item><see cref="Deflection"/>: the deflection with bolt slip (bolt centred in its hole) against the limit (BoltSlip).</item>
+/// <item><see cref="Deflection"/>: the deflection with bolt slip (bolt centred in its hole) against the limit (BoltSlip);</item>
+/// <item><see cref="StabilityGroup"/>: αcr of the whole truss under the design load and the second-order member check with the sway
+/// imperfection (StabilityCheck, semi-rigid joints unless asked otherwise, at most StabilityMaxMembers members). A design can pass every member check and still sway.</item>
 /// </list>
 /// Forces are those of <see cref="DesignCheck.Run"/> (load × dynamic factor + self-weight); the demand includes the safety factor.</summary>
 public static class CheckReport
 {
     public const string Member = "Member", MemberEnd = "Member end", SpliceGroup = "Splice", Gusset = "Gusset plate",
-                        NodeBolt = "Node bolt", Deflection = "Deflection";
+                        NodeBolt = "Node bolt", Deflection = "Deflection", StabilityGroup = "Stability";
 
-    public static readonly string[] Groups = { Member, MemberEnd, SpliceGroup, Gusset, NodeBolt, Deflection };
+    public static readonly string[] Groups = { Member, MemberEnd, SpliceGroup, Gusset, NodeBolt, Deflection, StabilityGroup };
 
-    public static CheckReportResult Run(Truss t, Materiaal fallback, AnalysisSettings a, SheetSettings? sheets = null)
+    /// <summary>Above this many members the stability check is left out of the overview; the stability window runs it on its own.
+    /// KUBO 3D (144 members) takes about 1.5 s since the subspace solver (it was about 2 minutes).</summary>
+    public const int StabilityMaxMembers = 200;
+
+    /// <param name="stability">Joint model for the stability check (default semi-rigid, as the App: 1 bolt per end is a hinge);
+    /// null leaves it out.</param>
+    public static CheckReportResult Run(Truss t, Materiaal fallback, AnalysisSettings a, SheetSettings? sheets = null,
+                                        JointType? stability = JointType.SemiRigid)
     {
         a = a.For(t);
         var d = DesignCheck.Run(t, fallback, a, null, sheets);
@@ -129,7 +141,27 @@ public static class CheckReport
             catch (InvalidOperationException ex) { notes.Add("Deflection: " + ex.Message); }
         }
 
-        var res = new CheckReportResult { Design = d, NodeBolts = nodeBolts, Slip = slip };
+        // stability of the whole truss: αcr and the second-order member check
+        StabilityResult? st = null;
+        if (stability is not null && t.Members.Count > StabilityMaxMembers)
+            notes.Add($"Stability: not in this overview for {t.Members.Count} members (it takes minutes); run the stability check separately.");
+        else if (stability is JointType jt && t.Loads.Count > 0)
+        {
+            try
+            {
+                st = StabilityCheck.Run(t, fallback, a, jt, d.Members.ToDictionary(m => m.Member, m => m.Label));
+                rows.Add(new CheckRow(StabilityGroup, "whole truss", "αcr: load factor to elastic buckling", 1.0, st.AlphaCr, "×",
+                                      "EN 1993-1-1 5.2.1") { Notes = new[] { st.Classification } });
+                foreach (var sm in st.Members.Where(x => x.HasProfile))
+                    rows.Add(new CheckRow(StabilityGroup, sm.Label, sm.UtilSecondOrder is null ? $"buckling, model length ({sm.Governing})"
+                                                                     : $"second order N + M ({sm.Governing})", sm.Util, 1.0, "",
+                                          sm.UtilSecondOrder is null ? "EN 1993-1-1 6.3.1" : "EN 1993-1-1 5.2.2, 6.3.3"));
+                if (st.SecondOrderError is string err) notes.Add("Stability: second order did not run: " + err);
+            }
+            catch (InvalidOperationException ex) { notes.Add("Stability: " + ex.Message); }
+        }
+
+        var res = new CheckReportResult { Design = d, NodeBolts = nodeBolts, Slip = slip, Stability = st };
         res.Rows.AddRange(rows);
         res.Notes.AddRange(notes);
         return res;

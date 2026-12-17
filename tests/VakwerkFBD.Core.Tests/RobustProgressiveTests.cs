@@ -70,4 +70,65 @@ public class RobustProgressiveTests
         Assert.Contains(met.WeakModes.Values, v => v == "node bolt");
         Assert.Contains(met.WeakSpots.Keys, k => k.StartsWith("node "));
     }
+
+    [Fact]
+    public void It_says_when_the_node_bolts_cannot_be_included()
+    {
+        var t = Driehoek();
+        foreach (var m in t.Members) t.Profiles[m] = "ST 2L 15x15x1";          // double angles: no bolted model
+        var res = Robustness.Run(t, Optimizer.Steel, new AnalysisSettings(), new SheetSettings(), R(10));
+        Assert.Contains(res.Notes, n => n.StartsWith("Node bolts not included"));
+        Assert.Empty(Robustness.Run(Driehoek(), Optimizer.Steel, new AnalysisSettings(), new SheetSettings(), R(10)).Notes);
+    }
+}
+
+/// <summary>The Monte Carlo is capped at the elastic buckling load of the whole truss.</summary>
+public class RobustGlobalBucklingTests
+{
+    [Fact]
+    public void Octatube_3D_buckles_as_a_whole_far_below_what_the_members_carry()
+    {
+        var e = VakwerkFBD.Core.Project.Requirements.Default("Octatube");
+        var t = DesignGenerator.Layouts(e, 1, true)[0].Model;
+        t.Eisen = e.Clone();
+        var a = new AnalysisSettings();
+        var m = Optimizer.Run(t, Optimizer.Steel, a, new OptimizerSettings()).Model;
+        double ag = VakwerkFBD.Core.Design.StabilityCheck.AlphaCrGlobal(m, Optimizer.Steel, a, VakwerkFBD.Core.Solver.JointType.SemiRigid);
+        Assert.True(ag < 1);
+        var off = Robustness.Run(m, Optimizer.Steel, a, new SheetSettings(), new RobustSettings { Samples = 100, GlobalBuckling = false });
+        var on = Robustness.Run(m, Optimizer.Steel, a, new SheetSettings(), new RobustSettings { Samples = 100, KnownAlphaCrGlobal = ag });
+        Assert.True(off.P5 > 70);
+        Assert.True(on.P50 < 0.5 * off.P50);
+        Assert.Equal(1.0, on.WeakSpots[Robustness.WholeTruss], 9);
+        Assert.InRange(on.P50 / (ag * a.SafetyFactor * on.AppliedKg), 0.9, 1.1);   // λ_cr ≈ αcr · γ, spread by E
+        Assert.All(on.CollapseKg, c => Assert.True(c <= ag * a.SafetyFactor * on.AppliedKg * 1.2));
+    }
+
+    [Fact]
+    public void A_truss_whose_global_mode_is_far_above_its_strength_is_not_changed()
+    {
+        var e = VakwerkFBD.Core.Project.Requirements.Default("Mammoet");
+        var t = DesignGenerator.Layouts(e, 1, false)[0].Model;
+        t.Eisen = e.Clone();
+        var a = new AnalysisSettings();
+        var m = Optimizer.Run(t, Optimizer.Steel, a, new OptimizerSettings()).Model;
+        var off = Robustness.Run(m, Optimizer.Steel, a, new SheetSettings(), new RobustSettings { Samples = 100, GlobalBuckling = false });
+        var on = Robustness.Run(m, Optimizer.Steel, a, new SheetSettings(), new RobustSettings { Samples = 100 });
+        Assert.True(on.AlphaCrGlobal is null or > 5);
+        Assert.Equal(off.FailureKg, on.FailureKg);
+    }
+
+    [Fact]
+    public void Quick_global_alpha_is_close_to_the_full_analysis()
+    {
+        var e = VakwerkFBD.Core.Project.Requirements.Default("Octatube");
+        var t = DesignGenerator.Layouts(e, 1, false)[0].Model;
+        t.Eisen = e.Clone();
+        var a = new AnalysisSettings();
+        var m = Optimizer.Run(t, Optimizer.Steel, a, new OptimizerSettings()).Model;
+        var jt = VakwerkFBD.Core.Solver.JointType.SemiRigid;
+        double quick = VakwerkFBD.Core.Design.StabilityCheck.AlphaCrGlobal(m, Optimizer.Steel, a, jt);
+        double full = VakwerkFBD.Core.Design.StabilityCheck.AlphaCrGlobal(m, Optimizer.Steel, a, jt, 0);
+        Assert.InRange(quick / full, 1.0 - 1e-6, 1.10);         // fewer elements: a little stiffer, within 10 %
+    }
 }

@@ -228,6 +228,8 @@ public class GeneratorTests
         foreach (var m in best.Design.Members)
             Assert.Contains(m.Profile!.T, m.Material!.IsAlu ? new[] { 1.0, 1.5, 2.0 } : new[] { 1.0, 1.5 });
         for (int i = 1; i < res.Count; i++) Assert.True(res[i].Mass >= res[i - 1].Mass);
+        // no design that buckles as a whole below the design load; small 2D models are all checked
+        Assert.All(res, d => Assert.True(d.AlphaCrGlobal is null or > 1.0));
     }
 
     [Theory]
@@ -254,6 +256,7 @@ public class GeneratorTests
         Assert.Contains(t.Members, m => Math.Abs(t.P(m.A).Y - t.P(m.B).Y) > 1e-6);
         Assert.All(t.SupportsByNode.Values, s => Assert.Equal("kogel", s));
         Assert.True(best.Design!.FailureLoadKg >= e.Massa * 1.5 * 0.99);
+        Assert.All(res, d => Assert.True(d.AlphaCrGlobal is null or > 1.0));
     }
 
     sealed class SyncProgress<T>(Action<T> a) : IProgress<T> { public void Report(T v) { lock (this) a(v); } }
@@ -656,7 +659,7 @@ public class RobustnessTests
     public void Monte_Carlo_gives_a_repeatable_spread_and_weak_spots()
     {
         var e = Requirements.Default("KUBO");
-        var a = new AnalysisSettings();
+        var a = new AnalysisSettings { JointEccentricityMm = 0 };      // nominal without the joint allowance: copies without scatter equal it
         var o = new OptimizerSettings();
         var best = DesignGenerator.Run(e, Optimizer.Steel, a, o, 1, default, null)[0];
         var r = new RobustSettings { Samples = 200 };

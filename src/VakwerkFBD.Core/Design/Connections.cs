@@ -126,6 +126,16 @@ public static class Connections
             fb = 2.5 * ab * mat.Fu * d * t / gM2;
         }
         fb *= Math.Max(1, p.Pieces);                                                // bearing in the member wall(s)
+        if (thin)
+        {
+            // EN 1993-1-3 table 8.4 also asks e2 >= 1.5 d0 and p1 >= 3 d0 (more than the 1.2 d0 and 2.2 d0 of EN 1993-1-8 that
+            // Manufacture uses for the face width and the pitch): the bolt sits in the middle of the face, so e2 = face / 2
+            double e2 = Manufacture.BoltFace(p) / 2;
+            if (!double.IsInfinity(e2) && e2 < 1.5 * d0 - 1e-9)
+                notes.Add($"edge distance e2 = {e2:0.#} mm is below the {1.5 * d0:0.#} mm (1.5 d0) of EN 1993-1-3 table 8.4");
+            if (s.BoltsPerEnd >= 2 && Manufacture.Pitch(s) < 3 * d0 - 1e-9)
+                notes.Add($"pitch p1 = {Manufacture.Pitch(s):0.#} mm is below the {3 * d0:0.#} mm (3 d0) of EN 1993-1-3 table 8.4");
+        }
         double e1Min = thin ? 1.0 * d0 : 1.2 * d0;
         if (s.EndDistance < e1Min) notes.Add($"end distance e1 = {s.EndDistance:0.#} mm is below the minimum {e1Min:0.#} mm ({(thin ? "1.0" : "1.2")} d0)");
         int n = Math.Max(1, s.BoltsPerEnd);

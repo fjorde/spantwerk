@@ -126,7 +126,7 @@ public static class FrameCheck
         Profiel p, Materiaal mat, double N, double my, double mz, double mEnd, double L, AnalysisSettings s, double sf, double beta, bool secondOrder = false)
     {
         int nb = Math.Max(1, s.Connections.BoltsPerEnd);
-        var chk = StaafToets.Toets(p, mat, N * sf, L, beta, StaafToets.GatStandaard(mat), nb, s.Connections.BoltDiameter, gatSpeling: s.Connections.HoleClearance);
+        var chk = StaafToets.Toets(p, mat, N * sf, L, beta, StaafToets.GatStandaard(mat), nb, s.Connections.BoltDiameter, s.JointEccentricityMm, s.Connections.HoleClearance);
         double un = chk.Util;
         var (mRdY, mRdZ) = MomentCapacity(p, mat);
         double k = 1;
