@@ -81,8 +81,8 @@ public sealed class CheckWindow : Window
 
     static string Getal(double v) => double.IsInfinity(v) ? "∞" : Math.Abs(v) >= 100 ? v.ToString("0.0", CultureInfo.CurrentCulture) : v.ToString("0.00", CultureInfo.CurrentCulture);
 
-    static Rij RijVan(CheckRow r) => new(Lang.T(r.Group), r.Item, Lang.T(r.Check), Getal(Math.Abs(r.Demand)), Getal(r.Capacity), r.Unit,
-                                         r.Util >= 9.99 ? "> 999 %" : $"{r.Util * 100:0} %", r.Rule, string.Join(" ", r.Notes), Kleur(r.Util), r.Util);
+    static Rij RijVan(CheckRow r) => new(Lang.T(r.Group), Lang.T(r.Item), Lang.T(r.Check), Getal(Math.Abs(r.Demand)), Getal(r.Capacity), r.Unit,
+                                         r.Util >= 9.99 ? "> 999 %" : $"{r.Util * 100:0} %", r.Rule, string.Join(" ", r.Notes.Select(Lang.T)), Kleur(r.Util), r.Util);
 
     async void Bereken()
     {
@@ -129,7 +129,7 @@ public sealed class CheckWindow : Window
             Foreground = Kleur(r.MaxUtil), FontWeight = FontWeights.SemiBold,
         };
         _maatgevend.Text = r.Governing is CheckRow g
-            ? Lang.T("Governing") + $": {Lang.T(g.Group)} · {g.Item} · {Lang.T(g.Check)}  ({Getal(Math.Abs(g.Demand))} / {Getal(g.Capacity)} {g.Unit} = {g.Util * 100:0} %)"
+            ? Lang.T("Governing") + $": {Lang.T(g.Group)} · {Lang.T(g.Item)} · {Lang.T(g.Check)}  ({Getal(Math.Abs(g.Demand))} / {Getal(g.Capacity)} {g.Unit} = {g.Util * 100:0} %)"
             : "";
 
         var alle = r.Rows.OrderByDescending(x => x.Util).Select(RijVan).ToList();
@@ -143,7 +143,7 @@ public sealed class CheckWindow : Window
             _tabs.Items.Add(new TabItem { Header = $"{Lang.T(naam)} ({rijen.Count})", Content = Lijst(rijen.Select(RijVan).ToList(), groep: false) });
         }
         _tabs.SelectedIndex = 0;
-        _opmerkingen.Text = r.Notes.Count == 0 ? Lang.T("Every check of the program has been carried out.") : Lang.T("Not checked or simplified:") + "\n· " + string.Join("\n· ", r.Notes);
+        _opmerkingen.Text = r.Notes.Count == 0 ? Lang.T("Every check of the program has been carried out.") : Lang.T("Not checked or simplified:") + "\n· " + string.Join("\n· ", r.Notes.Select(Lang.T));
     }
 
     static Border Tegel(string naam, int n, double max, int fout) => new()
@@ -224,7 +224,7 @@ public sealed class CheckWindow : Window
         var sb = new StringBuilder();
         sb.AppendLine(string.Join("\t", Lang.T("Group"), Lang.T("Item"), Lang.T("Check"), Lang.T("Design value"), Lang.T("Resistance"), Lang.T("Unit"), Lang.T("Use"), Lang.T("Rule")));
         foreach (var x in _r.Rows.OrderByDescending(x => x.Util))
-            sb.AppendLine(string.Join("\t", Lang.T(x.Group), x.Item, Lang.T(x.Check), Getal(Math.Abs(x.Demand)), Getal(x.Capacity), x.Unit, $"{x.Util * 100:0} %", x.Rule));
+            sb.AppendLine(string.Join("\t", Lang.T(x.Group), Lang.T(x.Item), Lang.T(x.Check), Getal(Math.Abs(x.Demand)), Getal(x.Capacity), x.Unit, $"{x.Util * 100:0} %", x.Rule));
         try { Clipboard.SetText(sb.ToString()); _maatgevend.Text += "  ·  " + Lang.T("table copied"); }
         catch (System.Runtime.InteropServices.COMException) { }
     }

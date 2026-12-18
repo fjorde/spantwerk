@@ -141,6 +141,7 @@ public partial class MainWindow
             return;
         }
         Cursor = null;
+        res = await Stabiliseer(res, mat, a, o);
         Snapshot();
         _t.Profiles.Clear();
         foreach (var kv in res.Model.Profiles) _t.Profiles[kv.Key] = kv.Value;
@@ -150,10 +151,51 @@ public partial class MainWindow
         if (_canvas.ColorBy == ColorMode.Plain) ZetKleur("Utilisation");
         var d = _design;
         _status.Text = d is null ? "Optimized" : $"Optimized: {Gram(d.TotalMass)}, failure load {d.FailureLoadKg:0} kg, efficiency {d.Efficiency:0}×";
+        if (_stabMelding is not null) { _status.Text += "  ·  " + _stabMelding; _stabMelding = null; }
         // the window shows the design as it is now in the editor (same profiles; analysed with the current settings)
         if (d is not null) res.Design = d;
         new OptimizerResultWindow(this, res, _as, o, ToonSnijplan).ShowDialog();
     }
+
+    /// <summary>After Optimize: every member is strong enough on its own, but the truss as a whole can still sway (αcr) or fail in
+    /// second order. Checks that and, if it fails, offers to make the members that take part in the buckling mode stiffer
+    /// (Optimizer.Stabilize). Large models (more than CheckReport.StabilityMaxMembers members) are left to the Stability window.</summary>
+    async Task<OptimizerResult> Stabiliseer(OptimizerResult res, Materiaal mat, AnalysisSettings a, OptimizerSettings o)
+    {
+        if (res.Model.Members.Count > CheckReport.StabilityMaxMembers) return res;
+        var joints = _stabJoints ?? _frameJoints;
+        StabilityResult st;
+        Cursor = Cursors.Wait;
+        _status.Text = Lang.T("Optimized; checking the stability of the whole truss ...");
+        try { st = await Task.Run(() => StabilityCheck.Run(res.Model.Clone(), mat, a, joints)); }
+        catch (InvalidOperationException) { return res; }
+        finally { Cursor = null; }
+        if (st.Ok) return res;
+
+        string waarom = st.AlphaCr <= 1.0
+            ? string.Format(CultureInfo.CurrentCulture, Lang.T("the truss buckles as a whole before the design load is reached (αcr = {0:0.00}, it must be above 1)"), st.AlphaCr)
+            : string.Format(CultureInfo.CurrentCulture, Lang.T("the second-order check with the sway imperfection reaches {0:0} % (αcr = {1:0.00})"), st.MaxUtil * 100, st.AlphaCr);
+        var antwoord = Dlg.Show(this,
+            Lang.T("Every member is strong enough on its own, but the stability check of the whole truss does not pass:") + " " + waarom + ".\n\n" +
+            Lang.T("Make the members that take part in the buckling mode stiffer automatically? The design gets a little heavier. With No you keep the lightest design and can look at it in Analysis > Stability."),
+            Lang.T("Stability after Optimize"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (antwoord != MessageBoxResult.Yes) { _status.Text = Lang.T("Optimized, but the stability check does not pass (see Analysis > Stability)"); return res; }
+
+        Cursor = Cursors.Wait;
+        _status.Text = Lang.T("Making the design stiffer ...");
+        try
+        {
+            var (nieuw, st2, n) = await Task.Run(() => Optimizer.Stabilize(res, mat, a, o, joints));
+            _stabMelding = st2.Ok
+                ? string.Format(CultureInfo.CurrentCulture, Lang.T("Stiffened: {0} profile change(s), +{1:0} g; stability check passes (αcr = {2:0.00})"), n, ((nieuw.Design?.TotalMass ?? 0) - (res.Design?.TotalMass ?? 0)) * 1000, st2.AlphaCr)
+                : string.Format(CultureInfo.CurrentCulture, Lang.T("Stiffened: {0} profile change(s), +{1:0} g; the stability check still does not pass (αcr = {2:0.00}): change the geometry or add bracing"), n, ((nieuw.Design?.TotalMass ?? 0) - (res.Design?.TotalMass ?? 0)) * 1000, st2.AlphaCr);
+            return nieuw;
+        }
+        catch (InvalidOperationException ex) { Dlg.Show(this, ex.Message, Lang.T("Stability after Optimize"), MessageBoxButton.OK, MessageBoxImage.Warning); return res; }
+        finally { Cursor = null; }
+    }
+
+    string? _stabMelding;
 
     void DlgProfielToewijzen(Member? alleen)
     {
