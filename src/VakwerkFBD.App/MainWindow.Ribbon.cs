@@ -86,6 +86,7 @@ public partial class MainWindow
                 Stijl.Knop(Stijl.IOplossen, "Solve", "Member forces, reactions, utilisation, failure load and deflection (F5)", Oplossen, accent: true),
                 Stijl.Knop(Stijl.IStaaf, "Frame\nanalysis", "Members as beams: bending from self-weight and stiff joints (hinged, bolt groups or rigid); N + M check per member", DlgFrame),
                 Stijl.Knop(Stijl.ILab, "Stability", "Buckling modes and αcr, buckling lengths from the model, second-order (P-Δ) check with imperfections", DlgStabiliteit),
+                Stijl.Knop(Stijl.IEis, "Checks", "All checks of the design in one overview: members, member ends, splices, gusset plates, node bolts, deflection with bolt slip and stability", DlgToetsen),
                 Stijl.Knop(Stijl.IInfo, "Model\ncheck", "Statically determinate? Loose nodes? (m + r - 2n)", Modelcontrole)),
             Stijl.Groep("Loads & safety",
                 Stijl.Knop(Stijl.IInstel, "Settings", "Safety factor, dynamic factor, self-weight, deflection limit, bolts", DlgInstellingen),
@@ -438,6 +439,12 @@ public partial class MainWindow
         });
         w.Closed += (_, _) => { if (w.Result is StabilityResult r) _stabJoints = r.Joints; };
         w.Show();
+    }
+
+    void DlgToetsen()
+    {
+        if (_t.Members.Count == 0) { _status.Text = Lang.T("Draw a truss first (at least 2 nodes and 1 member)"); return; }
+        new CheckWindow(this, _t, _mat, _as, _os.Sheets).Show();
     }
 
     void DlgBelastinggevallen()
