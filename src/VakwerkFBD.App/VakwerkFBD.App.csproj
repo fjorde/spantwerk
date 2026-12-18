@@ -35,10 +35,10 @@
   <Target Name="SolidWorksBouwerMee" AfterTargets="Build" Condition="Exists('$(SolidWorksApi)\SolidWorks.Interop.sldworks.dll') And Exists('$(SolidWorksBuildProject)')">
     <!-- restore first, in its own evaluation (a fresh checkout has no obj\project.assets.json for the builder) -->
     <MSBuild Projects="$(SolidWorksBuildProject)" Targets="Restore" Properties="Configuration=$(Configuration);SolidWorksApi=$(SolidWorksApi);_Herstel=1" />
-    <MSBuild Projects="$(SolidWorksBuildProject)" Targets="Build" Properties="Configuration=$(Configuration);OutDir=$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(OutDir)'))SolidWorksBuild\;SolidWorksApi=$(SolidWorksApi)" />
+    <MSBuild Projects="$(SolidWorksBuildProject)" Targets="Build" Properties="Configuration=$(Configuration);OutDir=$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(OutDir)'))))SolidWorksBuild\;SolidWorksApi=$(SolidWorksApi)" />
   </Target>
   <Target Name="SolidWorksBouwerPublish" AfterTargets="Publish" Condition="Exists('$(SolidWorksApi)\SolidWorks.Interop.sldworks.dll') And Exists('$(SolidWorksBuildProject)')">
     <MSBuild Projects="$(SolidWorksBuildProject)" Targets="Restore" Properties="Configuration=$(Configuration);SolidWorksApi=$(SolidWorksApi);_Herstel=1" />
-    <MSBuild Projects="$(SolidWorksBuildProject)" Targets="Publish" Properties="Configuration=$(Configuration);PublishDir=$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(PublishDir)'))SolidWorksBuild\;SolidWorksApi=$(SolidWorksApi)" />
+    <MSBuild Projects="$(SolidWorksBuildProject)" Targets="Publish" Properties="Configuration=$(Configuration);PublishDir=$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(PublishDir)'))))SolidWorksBuild\;SolidWorksApi=$(SolidWorksApi)" />
   </Target>
 </Project>
