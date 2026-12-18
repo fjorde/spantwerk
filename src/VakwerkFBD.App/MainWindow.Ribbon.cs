@@ -456,7 +456,13 @@ public partial class MainWindow
     void DlgTestdag()
     {
         if (_t.Members.Count == 0) { _status.Text = Lang.T("Draw a truss first (at least 2 nodes and 1 member)"); return; }
-        new TestDayWindow(this, _t, _mat, _as, _os.Sheets).Show();
+        new TestDayWindow(this, _t, _mat, _as, _os.Sheets, rec =>
+        {
+            Snapshot();
+            TestRecord.Store(_t, rec);
+            _gewijzigd = true;
+            _status.Text = Lang.T(rec is null ? "Test result removed" : "Test result saved in the design (save the project to keep it)");
+        }).Show();
     }
 
     void DlgEigenfrequenties()
