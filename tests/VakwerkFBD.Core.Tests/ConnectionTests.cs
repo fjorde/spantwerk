@@ -86,7 +86,7 @@ public class ThinSheetDistanceTests
         var c = new ConnectionSettings { BoltDiameter = 5, BoltFub = 1000, BoltsPerEnd = 2, EndDistance = 10 };   // d0 = 5.5
         // 15 x 15 x 1.5 angle: face 13.5 mm, e2 = 6.75 mm < 8.25 mm; pitch max(2.2 d0, 3 d) = 15 mm < 16.5 mm
         var smal = Connections.EndCapacity(Profielen.Maak("hoek", 15, 15, 1.5, Optimizer.Steel), Optimizer.Steel, c);
-        Assert.Contains(smal.Notes, n => n.StartsWith("edge distance e2 = 6.8 mm"));
+        Assert.Contains(smal.Notes, n => n.Replace(',', '.').StartsWith("edge distance e2 = 6.8 mm"));   // notes use the PC's decimal mark
         Assert.Contains(smal.Notes, n => n.StartsWith("pitch p1 = 15 mm"));
         // 20 x 20 x 1.5 angle: face 18.5 mm, e2 = 9.25 mm: fine; 1 bolt per end: no pitch
         c.BoltsPerEnd = 1;

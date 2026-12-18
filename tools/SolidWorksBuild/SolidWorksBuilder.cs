@@ -28,6 +28,9 @@ public sealed class SolidWorksBuilder
     // part files and per-member placement
     readonly Dictionary<string, (string path, string nr, BoltedMember first, int count)> _delen = new();
     string _boutPad = "", _moerPad = "", _ringPad = "";
+    int _volgNr;                                       // last piece number handed out
+    // where each balloon goes: piece number, component, a point on one of its visible edges and the member direction [mm, assembly], member length
+    readonly List<(string nr, string comp, Vec3 pick, Vec3 dir, double L)> _ballonnen = new();
     readonly Dictionary<double, string> _vulPaden = new();
 
     public static bool Available => Type.GetTypeFromProgID("SldWorks.Application") is not null;
@@ -50,6 +53,9 @@ public sealed class SolidWorksBuilder
     static string F(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
 
     // ------------------------------------------------------------------ run
+    /// <summary>False: only the assembly drawing (quicker, for testing the parts list).</summary>
+    public bool PartDrawings { get; set; } = true;
+
     public void Build(bool drawings = true)
     {
         Directory.CreateDirectory(_map);
@@ -58,6 +64,15 @@ public sealed class SolidWorksBuilder
         if (!File.Exists(tplPart) || !File.Exists(tplAsm)) throw new InvalidOperationException("SolidWorks has no default part or assembly template (Tools > Options > Default Templates).");
         bool dims = _sw.GetUserPreferenceToggle((int)swUserPreferenceToggle_e.swInputDimValOnCreate);
         _sw.SetUserPreferenceToggle((int)swUserPreferenceToggle_e.swInputDimValOnCreate, false);
+        // dimensions driven by the design table are drawn magenta, also in the PDF: black while the drawings are made, the user's colour back after
+        int dtKleur = _sw.GetUserPreferenceIntegerValue((int)swUserPreferenceIntegerValue_e.swSystemColorsDTDim);
+        int raakKleur = _sw.GetUserPreferenceIntegerValue((int)swUserPreferenceIntegerValue_e.swSystemColorsDrawingsModelTangentEdges);
+        _log($"colours: design table dimensions 0x{dtKleur:X6}, tangent edges in drawings 0x{raakKleur:X6}");
+        if (drawings)
+        {
+            _sw.SetUserPreferenceIntegerValue((int)swUserPreferenceIntegerValue_e.swSystemColorsDTDim, 0);
+            _sw.SetUserPreferenceIntegerValue((int)swUserPreferenceIntegerValue_e.swSystemColorsDrawingsModelTangentEdges, 0);
+        }
         try
         {
             Hardware(tplPart);
@@ -84,6 +99,8 @@ public sealed class SolidWorksBuilder
         finally
         {
             _sw.SetUserPreferenceToggle((int)swUserPreferenceToggle_e.swInputDimValOnCreate, dims);
+            _sw.SetUserPreferenceIntegerValue((int)swUserPreferenceIntegerValue_e.swSystemColorsDTDim, dtKleur);
+            _sw.SetUserPreferenceIntegerValue((int)swUserPreferenceIntegerValue_e.swSystemColorsDrawingsModelTangentEdges, raakKleur);
         }
     }
 
@@ -364,6 +381,8 @@ public sealed class SolidWorksBuilder
         foreach (var (dikteOm, richtingOm) in new[] { (false, false), (true, false), (false, true), (true, true) })
         {
             var eind = Eindvlak(doc, e) ?? throw new InvalidOperationException(Tag("the end plane could not be made."));
+            // its offset (= hole 1 from the end) is drawn in the plan view, from the end edge to the hole centre, not as a plane offset
+            if (eind.GetFirstDisplayDimension() is DisplayDimension ddEind) ddEind.MarkedForDrawing = false;
             var s = SchetsOp(doc, eind);
             NoemSchets(doc, "SketchProfile");
             var o = Oorsprong(doc, s);
@@ -453,6 +472,7 @@ public sealed class SolidWorksBuilder
 
         // ---- design table: a row per piece
         string pad = Path.Combine(_map, $"{_naam} {Bestand(b.Profile)}.SLDPRT");
+        Eigenschappen(doc, ("Materiaal / Material", $"\"SW-Material@{Path.GetFileName(pad)}\""));   // weight in whole grams: "22 gram" fits the title block
         int e1 = 0, w1 = 0;
         doc.ForceRebuild3(false);
         if (!doc.Extension.SaveAs3(pad, (int)swSaveAsVersion_e.swSaveAsCurrentVersion, (int)swSaveAsOptions_e.swSaveAsOptions_Silent, null, null, ref e1, ref w1))
@@ -460,7 +480,8 @@ public sealed class SolidWorksBuilder
         string xlsx = Path.Combine(_map, $"{_naam} {Bestand(b.Profile)} design table.xlsx");
         var kop = new List<string> { "Length@BaseFlange", "Spacing@SketchHoles" };
         if (b.HasLeg) kop.AddRange(new[] { "W1@SketchNotch1", "$STATE@Notch 1", "X2@SketchNotch2", "W2@SketchNotch2", "$STATE@Notch 2" });
-        kop.AddRange(new[] { "$PARTNUMBER", "$PRP@Description", "$PRP@Omschrijving", "$PRP@Onderdeelnummer / Part No.", "$PRP@Length", "$PRP@Members", "$PRP@Quantity" });
+        kop.AddRange(new[] { "$PARTNUMBER", "$PRP@Description", "$PRP@Omschrijving", "$PRP@Onderdeelnummer / Part No.", "$PRP@Length", "$PRP@Members", "$PRP@Quantity",
+                             "$PRP@Stuknummer", "$PRP@Opmerkingen / Remarks", "$PRP@Aantal", "$PRP@Norm / Standard" });
         var rijen = new List<(string cfg, object[] waarden)>();
         foreach (var (cfg, p, count) in stukken)
         {
@@ -471,7 +492,8 @@ public sealed class SolidWorksBuilder
                 v.AddRange(new object[] { c1 + Ext, p.CopeStart > 0 ? "U" : "S", p.L + p.Overhang - c2, c2 + Ext, p.CopeEnd > 0 ? "U" : "S" });
             }
             string oms = $"{p.Profile} L = {F(p.Cut)} mm";
-            v.AddRange(new object[] { cfg, oms, oms, cfg, F(p.Cut), string.Join(", ", _m.Members.Where(x => x.Key == p.Key).Select(x => $"{x.Mem.A}-{x.Mem.B}")), count.ToString(CultureInfo.InvariantCulture) });
+            v.AddRange(new object[] { cfg, oms, oms, cfg, F(p.Cut), string.Join(", ", _m.Members.Where(x => x.Key == p.Key).Select(x => $"{x.Mem.A}-{x.Mem.B}")), count.ToString(CultureInfo.InvariantCulture),
+                                      cfg, $"tek. {cfg}", count.ToString(CultureInfo.InvariantCulture), "EN 755 / EN 485" });
             rijen.Add((cfg, v.ToArray()));
         }
         // The table (also written to Excel next to the part) drives the configurations. SolidWorks 2026 reads an inserted table as
@@ -534,6 +556,16 @@ public sealed class SolidWorksBuilder
                 foreach (var (cope, xEdge) in new[] { (p.CopeStart, -p.Overhang + p.CopeStart), (p.CopeEnd, p.L + p.Overhang - p.CopeEnd) })
                     if (cope > 0 && !HeeftDwarsvlak(part, xEdge, T, H))
                         throw new InvalidOperationException(Tag($"{cfg}: the notch edge at x = {F(xEdge)} mm is missing."));
+            // the weight in the parts list, live from this configuration's mass; checked against the mass SolidWorks computes
+            var cpc = doc.Extension.CustomPropertyManager[cfg];
+            cpc.Add3("Gewicht / Weight", (int)swCustomInfoType_e.swCustomInfoText, $"\"SW-Mass@@{cfg}@{Path.GetFileName(pad)}\"", (int)swCustomPropertyAddOption_e.swCustomPropertyReplaceValue);
+            cpc.Get6("Gewicht / Weight", false, out _, out string gew, out bool opgelost, out _);
+            double kg = doc.Extension.CreateMassProperty().Mass;
+            if (!double.TryParse(gew, NumberStyles.Float, CultureInfo.InvariantCulture, out double gram) && !double.TryParse(gew, NumberStyles.Float, CultureInfo.CurrentCulture, out gram))
+                Warnings.Add(Tag($"{cfg}: the weight property reads '{gew}' (resolved {opgelost}), not a number."));
+            else if (Math.Abs(gram - kg * 1000) > Math.Max(0.6, 0.01 * kg * 1000))
+                Warnings.Add(Tag($"{cfg}: the weight property reads {gew}, the mass is {F(kg * 1000)} g (other mass unit?)."));
+            if (cfg == stukken[0].cfg) _log($"  weight {cfg}: '{gew}' (mass {kg * 1000:0.0} g)");
         }
         doc.ShowConfiguration2(stukken[0].cfg);
         doc.ForceRebuild3(false);
@@ -585,11 +617,25 @@ public sealed class SolidWorksBuilder
     }
 
     /// <summary>The HHS title block has the drawing number as plain text "[ tekeningnr ]": put the number in.</summary>
-    static void VulTekeningnummer(DrawingDoc drw, string nummer)
+    void VulTekeningnummer(DrawingDoc drw, string nummer)
     {
         var blad = (View)drw.GetFirstView();
+        Note? waarde = null, eenheid = null;
         for (var n = (Note)blad.GetFirstNote(); n is not null; n = (Note)n.GetNext())
+        {
             if ((n.GetText() ?? "").Replace(" ", "").Equals("[tekeningnr]", StringComparison.OrdinalIgnoreCase)) n.SetText(nummer);
+            if ((n.PropertyLinkedText ?? "").Contains("Gewicht / Weight")) waarde = n;
+            if ((n.GetText() ?? "").Trim() == "gram") eenheid = n;
+        }
+        // HHS template: the weight is right-aligned so that it ends 2 mm INTO the word "gram" ("22gram");
+        // end it 1.2 mm before "gram" instead
+        if (waarde is null || eenheid is null) return;
+        var g = (double[])eenheid.GetExtent();
+        var p = (double[])waarde.GetTextPoint2();
+        ((Annotation)waarde.GetAnnotation()).SetPosition2(g[0] - 0.0012, p[1], 0);
+        // right-aligned: the text point is the right end of the text (the extent of a note on a new sheet can still be stale here)
+        var q = (double[])waarde.GetTextPoint2();
+        if (q[0] > g[0] - 0.0005) Warnings.Add($"{nummer}: the weight in the title block still touches \"gram\" ({F(q[0] * 1000)} / {F(g[0] * 1000)} mm).");
     }
 
     /// <summary>A plane across the member (normal along X) at x [mm] in the standing leg: the end of a notch.</summary>
@@ -676,9 +722,35 @@ public sealed class SolidWorksBuilder
 
 
     // ------------------------------------------------------------------ bolt, nut, washer, filler
+    /// <summary>Piece number P01.. as on the drawings and in the parts list: the angles first (long to short), then bolt, nut, washer, fillers.</summary>
+    string Stuknummer(int i) => $"P{i:00}";
+
+    /// <summary>What the HHS parts list (Stuk Nr. | Benaming | Materiaal | Gewicht | Norm | Opmerkingen) and title block read from a part:
+    /// its piece number (also the part number in the BOM, so the list can be sorted on it), material, weight (live from the mass), standard, remarks.</summary>
+    static void Stukgegevens(ModelDoc2 doc, string bestand, string nr, string materiaal, string norm, string opmerking)
+    {
+        string f = Path.GetFileName(bestand);
+        var c = (Configuration)doc.GetActiveConfiguration();
+        var props = new[] { ("Onderdeelnummer / Part No.", nr), ("Stuknummer", nr), ("Materiaal / Material", materiaal), ("Norm / Standard", norm),
+                            ("Gewicht / Weight", $"\"SW-Mass@{f}\""), ("Opmerkingen / Remarks", opmerking) };
+        Eigenschappen(doc, props);
+        // the HHS part template also has these as configuration properties (material from SOLIDWORKS): those win in the parts list
+        var cpc = doc.Extension.CustomPropertyManager[c.Name];
+        foreach (var (k, v) in props) cpc.Add3(k, (int)swCustomInfoType_e.swCustomInfoText, v, (int)swCustomPropertyAddOption_e.swCustomPropertyReplaceValue);
+        Gewichtdecimaal(doc);
+        c.BOMPartNoSource = (int)swBOMPartNumberSource_e.swBOMPartNumber_UserSpecified;
+        c.AlternateName = nr;
+        c.UseAlternateNameInBOM = true;
+    }
+
+    /// <summary>Weights in grams with one decimal (a washer is 0.4 g, not 0).</summary>
+    static void Gewichtdecimaal(ModelDoc2 doc) =>
+        doc.Extension.SetUserPreferenceInteger((int)swUserPreferenceIntegerValue_e.swUnitsMassPropDecimalPlaces, 0, 1);
+
     void Hardware(string tpl)
     {
         var B = _m.Bolt;
+        _volgNr = _m.Members.Select(x => x.Key).Distinct().Count();     // the angles are P01..Pn, the standard parts follow
         var (s, k) = B.Head;
         // bolt: hexagon head z = 0..k, shank z = -L..0
         {
@@ -697,7 +769,9 @@ public sealed class SolidWorksBuilder
             });
             Materiaal(doc, false, true);
             Eigenschappen(doc, ("Description", B.BoltName), ("Omschrijving", B.BoltName), ("PartNo", $"ISO 4017 M{B.D}x{F(B.Length)}"), ("Artikelnummer", $"ISO 4017 M{B.D}x{F(B.Length)}"));
-            _boutPad = Opslaan(doc, $"{_naam} Bolt M{B.D}x{F(B.Length)}.SLDPRT");
+            string f = $"{_naam} Bolt M{B.D}x{F(B.Length)}.SLDPRT";
+            Stukgegevens(doc, f, Stuknummer(++_volgNr), $"Staal kl. {B.Grade}", "ISO 4017", "inkoop");
+            _boutPad = Opslaan(doc, f);
         }
         // nut: z = 0..m
         {
@@ -715,7 +789,9 @@ public sealed class SolidWorksBuilder
             });
             Materiaal(doc, false, true);
             Eigenschappen(doc, ("Description", B.NutName), ("Omschrijving", B.NutName), ("PartNo", $"ISO 4032 M{B.D}"), ("Artikelnummer", $"ISO 4032 M{B.D}"));
-            _moerPad = Opslaan(doc, $"{_naam} Nut M{B.D}.SLDPRT");
+            string f = $"{_naam} Nut M{B.D}.SLDPRT";
+            Stukgegevens(doc, f, Stuknummer(++_volgNr), "Staal kl. 10", "ISO 4032", "inkoop");
+            _moerPad = Opslaan(doc, f);
         }
         _ringPad = Ring(tpl, B.Washer.h, true);
         foreach (var h in _m.Stacks.SelectMany(st => st.Layers).Where(l => l.Member is null).Select(l => Math.Round(l.z1 - l.z0, 3)).Distinct())
@@ -740,7 +816,10 @@ public sealed class SolidWorksBuilder
         Materiaal(doc, false);
         string oms = iso ? B.WasherName : $"Filler ring {F(d1)}/{F(d2)} x {F(h)} mm";
         Eigenschappen(doc, ("Description", oms), ("Omschrijving", oms), ("PartNo", iso ? $"ISO 7089-{B.D}" : $"Filler {F(h)}"), ("Artikelnummer", iso ? $"ISO 7089-{B.D}" : $"Filler {F(h)}"));
-        return Opslaan(doc, iso ? $"{_naam} Washer {B.D}.SLDPRT" : $"{_naam} Filler {F(h)}.SLDPRT");
+        string f = iso ? $"{_naam} Washer {B.D}.SLDPRT" : $"{_naam} Filler {F(h)}.SLDPRT";
+        Stukgegevens(doc, f, Stuknummer(++_volgNr), iso ? "Staal 200 HV" : "Staal", iso ? "ISO 7089" : "-",
+                     iso ? "inkoop" : "zelf maken");
+        return Opslaan(doc, f);
     }
 
     // ------------------------------------------------------------------ assembly
@@ -840,6 +919,9 @@ public sealed class SolidWorksBuilder
             var c = Voeg(asm, _delen[b.Key].path, b.Origin, b.AxisX, b.AxisY, b.AxisZ, _delen[b.Key].nr);   // the piece is a configuration of the profile part
             if (c.ReferencedConfiguration != _delen[b.Key].nr) throw new InvalidOperationException($"{b.Mem.A}-{b.Mem.B}: inserted as configuration {c.ReferencedConfiguration}, not {_delen[b.Key].nr}.");
             comp[b.Mem] = c;
+            // one balloon per piece number: on the free edge of the flat leg, halfway along the first member with this piece
+            if (!_ballonnen.Any(x => x.comp == c.Name2) && !_ballonnen.Any(x => x.nr == _delen[b.Key].nr))
+                _ballonnen.Add((_delen[b.Key].nr, c.Name2, b.Origin + b.AxisX * (b.L / 2) + b.AxisY * b.FlatY.y1, b.AxisX, b.L));
         }
         var w = _m.Bolt.Washer;
         var (_, nutM) = _m.Bolt.Nut;
@@ -862,6 +944,10 @@ public sealed class SolidWorksBuilder
             bouten[st.Node] = bolt;
             lagen.Add((st, bolt, rb, ro, mo, vul));
         }
+        // the bolt balloon on the head of the highest bolt (on a flat of the hexagon); nut and washers are under it, named in a note
+        var hoog = _m.Stacks.OrderByDescending(s => s.Centre.Y).ThenBy(s => s.Centre.X).First();
+        _ballonnen.Add((Stuknummer(_m.Members.Select(x => x.Key).Distinct().Count() + 1), bouten[hoog.Node].Name2,
+                        hoog.Centre + new Vec3(_m.Bolt.Head.Item1 / 2.0, 0, 0), X, 0));
         doc.ForceRebuild3(false);
         // ground the first member
         var eerste = comp[_m.Members.OrderBy(x => x.Level).First().Mem];
@@ -999,40 +1085,488 @@ public sealed class SolidWorksBuilder
         return pad;
     }
 
+    /// <summary>Sheet 2 "Stuklijst" of the assembly drawing: the parts list (BOM) on the title block, as on a workshop drawing:
+    /// header at the bottom, item 1 at the bottom, continued in a column left of the title block, an isometric view above that.
+    /// Columns: item number, quantity, piece number, description, material, weight, standard, remarks (drawing number).
+    /// Sorted on the piece number, so item n is piece Pn. Checked: one row per piece, item n = Pn, every cell filled,
+    /// the quantities add up to the components, everything on the sheet. Returns the list and the title block rectangle [m].</summary>
+    (BomTableAnnotation? bom, double x0, double x1, double y0, double y1) Stuklijst(DrawingDoc drw, string tpl, Sheet blad1, double W, double H)
+    {
+        var doc = (ModelDoc2)drw;
+        var pr = (double[])blad1.GetProperties2();
+        if (!drw.NewSheet3("Stuklijst", (int)pr[0], (int)pr[1], pr[2], pr[3], pr[4] != 0, blad1.GetTemplateName(), W, H, "Default"))
+        { Warnings.Add("Assembly drawing: the parts list sheet could not be added."); return (null, 0, 0, 0, 0); }
+        drw.ActivateSheet("Stuklijst");
+        VulTekeningnummer(drw, $"{_naam} blad 2");
+        Gewichtdecimaal(doc);                                                    // the parts list shows the weights with the drawing's mass precision
+        var vb = Aanzicht(drw, AssemblyPath, "*Isometric", 0.25 * W, 0.85 * H, 0.05);
+        vb.SetDisplayMode4(false, (int)swDisplayMode_e.swSHADED_EDGES, true, true, false);
+        string cfg = vb.ReferencedConfiguration;
+        var bom = vb.InsertBomTable4(true, W, 0, (int)swBOMConfigurationAnchorType_e.swBOMConfigurationAnchor_BottomRight,
+                                     (int)swBomType_e.swBomType_TopLevelOnly, cfg, BomSjabloon(tpl) ?? "", false, (int)swNumberingType_e.swNumberingType_Flat, false);
+        if (bom is null) { Warnings.Add("Assembly drawing: the parts list could not be inserted."); return (null, 0, 0, 0, 0); }
+        var ta = (TableAnnotation)bom;
+        ta.SetHeader((int)swTableHeaderPosition_e.swTableHeader_Bottom, 1);
+        string Kol(int i) => $"{ta.GetColumnTitle2(i, true)}[{(swTableColumnTypes_e)ta.GetColumnType2(i, false)}{(bom.GetColumnCustomProperty(i) is string p && p.Length > 0 ? ":" + p : "")}]";
+        _log($"Parts list (configuration {cfg}), template columns: " + string.Join(" | ", Enumerable.Range(0, ta.ColumnCount).Select(Kol)));
+        double breedte = Enumerable.Range(0, ta.ColumnCount).Sum(i => ta.GetColumnWidth(i));
+
+        int Zoek(swTableColumnTypes_e t) => Enumerable.Range(0, ta.ColumnCount).FirstOrDefault(i => ta.GetColumnType2(i, false) == (int)t, -1);
+        int Titel(string begin) => Enumerable.Range(0, ta.ColumnCount).FirstOrDefault(i => (ta.GetColumnTitle2(i, true) ?? "").Replace("\n", " ").StartsWith(begin, StringComparison.OrdinalIgnoreCase), -1);
+        int item = Zoek(swTableColumnTypes_e.swBomTableColumnType_ItemNumber);
+        if (item < 0) { Warnings.Add("Assembly drawing: the parts list template has no item number column."); item = 0; }
+        if (Zoek(swTableColumnTypes_e.swBomTableColumnType_Quantity) < 0)
+        {
+            ta.InsertColumn2((int)swTableItemInsertPosition_e.swTableItemInsertPosition_After, item, "Aantal", (int)swInsertTableColumnWidthStyle_e.swInsertColumn_DefaultWidth);
+            ta.SetColumnType2(item + 1, (int)swTableColumnTypes_e.swBomTableColumnType_Quantity, false);
+            ta.SetColumnWidth(item + 1, 0.011, 0);
+        }
+        // the HHS template's "Benaming" column is the part number: that becomes the piece number "Stuknr.", a new "Benaming" shows the Description
+        int pn = Zoek(swTableColumnTypes_e.swBomTableColumnType_PartNumber);
+        int ben = Titel("Benaming");
+        if (pn < 0)
+        {
+            int na = Zoek(swTableColumnTypes_e.swBomTableColumnType_Quantity);
+            ta.InsertColumn2((int)swTableItemInsertPosition_e.swTableItemInsertPosition_After, na, "Stuknr.", (int)swInsertTableColumnWidthStyle_e.swInsertColumn_DefaultWidth);
+            pn = na + 1;
+            ta.SetColumnType2(pn, (int)swTableColumnTypes_e.swBomTableColumnType_PartNumber, false);
+            ta.SetColumnWidth(pn, 0.013, 0);
+            if (ben >= pn) ben++;
+        }
+        else if (pn == ben)
+        {
+            double wb = ta.GetColumnWidth(pn);
+            ta.SetColumnTitle2(pn, "Stuknr.", true);
+            ta.InsertColumn2((int)swTableItemInsertPosition_e.swTableItemInsertPosition_After, pn, "Benaming", (int)swInsertTableColumnWidthStyle_e.swInsertColumn_DefaultWidth);
+            ben = pn + 1;
+            ta.SetColumnWidth(pn, 0.013, 0);
+            ta.SetColumnWidth(ben, Math.Max(wb - 0.013, 0.02), 0);
+        }
+        if (ben < 0)
+        {
+            ta.InsertColumn2((int)swTableItemInsertPosition_e.swTableItemInsertPosition_After, pn, "Benaming", (int)swInsertTableColumnWidthStyle_e.swInsertColumn_DefaultWidth);
+            ben = pn + 1;
+        }
+        if (bom.GetColumnCustomProperty(ben) != "Description")
+        {
+            bom.SetColumnCustomProperty(ben, "Description");
+            if (bom.GetColumnCustomProperty(ben) != "Description") ta.SetColumnType3(ben, (int)swTableColumnTypes_e.swBomTableColumnType_CustomProperty, false, "Description");
+        }
+        // keep the width of the title block; the remarks are short ("tek. P06", "inkoop"): the description gets the room
+        int opm = Titel("Opmerkingen");
+        if (opm >= 0 && opm != ben) ta.SetColumnWidth(opm, 0.024, 0);
+        foreach (var (titel, b) in new[] { ("Materiaal", 0.024), ("Norm", 0.031), ("Gewicht", 0.016) })
+            if (Titel(titel) is int k and >= 0 && k != ben) ta.SetColumnWidth(k, b, 0);
+        double extra = Enumerable.Range(0, ta.ColumnCount).Sum(i => ta.GetColumnWidth(i)) - breedte;
+        ta.SetColumnWidth(ben, Math.Max(ta.GetColumnWidth(ben) - extra, 0.02), 0);
+        _log("Parts list widths [mm]: " + string.Join(" | ", Enumerable.Range(0, ta.ColumnCount).Select(i => $"{ta.GetColumnTitle2(i, true)?.Replace("\n", " ")} {ta.GetColumnWidth(i) * 1000:0.#}")));
+        // sort on the piece number and renumber: item n = Pn
+        var sd = (BomTableSortData)bom.GetBomTableSortData();
+        sd.set_ColumnIndex(0, pn);
+        sd.set_Ascending(0, true);
+        sd.SortMethod = (int)swBomTableSortMethod_e.swBomTableSortMethod_Literal;
+        sd.DoNotChangeItemNumber = false;
+        if (!bom.Sort(sd)) Warnings.Add("Assembly drawing: the parts list could not be sorted on the piece number.");
+        _log("Parts list columns: " + string.Join(" | ", Enumerable.Range(0, ta.ColumnCount).Select(Kol)));
+
+        // rows of 1.9 x the text height (the template's 9 mm does not fit 58 rows on A3)
+        int Kop() => Enumerable.Range(0, ta.RowCount).First(r => !int.TryParse((ta.get_DisplayedText2(r, item, true) ?? "").Trim(), out _));
+        double ch = ((TextFormat)ta.GetTextFormat()).CharHeight;
+        double rh = Math.Max(Math.Round(2.5 * ch * 2000) / 2000, 0.005);          // the template's cell margins need about 2.5 x the text height
+        for (int r = 0; r < ta.RowCount; r++) if (r != Kop()) ta.SetRowHeight(r, rh, 0);
+        double hh = ta.GetRowHeight(Kop());
+        double rhMax = Enumerable.Range(0, ta.RowCount).Where(r => r != Kop()).Max(r => ta.GetRowHeight(r));
+        if (rhMax > rh + 0.0005) Warnings.Add($"Parts list: a row is {rhMax * 1000:0.#} mm high instead of {rh * 1000:0.#} mm (text wraps).");
+        rh = rhMax;
+
+        // check the rows: item n is Pn, every piece once, all cells filled, the quantities add up to the number of components
+        int qty = Zoek(swTableColumnTypes_e.swBomTableColumnType_Quantity);
+        int mat = Titel("Materiaal"), gew = Titel("Gewicht");
+        var rijen = new List<(int item, string pnr, int n, string oms, string mat, string gew)>();
+        for (int r = 0; r < ta.RowCount; r++)
+        {
+            string Cel(int c) => c < 0 ? "" : (ta.get_DisplayedText2(r, c, true) ?? "").Trim();
+            if (!int.TryParse(Cel(item), out int it)) continue;                                   // the header
+            rijen.Add((it, Cel(pn), int.TryParse(Cel(qty), out int q) ? q : -1, Cel(ben), Cel(mat), Cel(gew)));
+        }
+        rijen = rijen.OrderBy(x => x.item).ToList();
+        int verwacht = _volgNr;
+        int comps = _sw.GetOpenDocumentByName(AssemblyPath) is AssemblyDoc ad ? ((object[])ad.GetComponents(true)).Length : -1;
+        _log($"Parts list: {rijen.Count} rows (pieces P01..{Stuknummer(verwacht)}), quantities {rijen.Sum(x => x.n)} (components {comps}), text {ch * 1000:0.##} mm, rows {rh * 1000:0.##} mm");
+        foreach (var x in rijen.Take(3).Concat(rijen.Skip(Math.Max(3, rijen.Count - 5))))
+            _log($"  {x.item} | {x.n}x | {x.pnr} | {x.oms} | {x.mat} | {x.gew}");
+        if (rijen.Count != verwacht) Warnings.Add($"Parts list: {rijen.Count} rows, expected {verwacht} pieces.");
+        foreach (var x in rijen)
+        {
+            if (x.pnr != Stuknummer(x.item)) { Warnings.Add($"Parts list: item {x.item} is {x.pnr}, expected {Stuknummer(x.item)}."); break; }
+            if (x.n <= 0 || x.oms.Length == 0 || x.mat.Length == 0 || !double.TryParse(x.gew.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double g) || g <= 0)
+            { Warnings.Add($"Parts list: item {x.item} ({x.pnr}) is incomplete: '{x.n}' '{x.oms}' '{x.mat}' '{x.gew}'."); break; }
+        }
+        if (rijen.Sum(x => x.n) != comps) Warnings.Add($"Parts list: quantities add up to {rijen.Sum(x => x.n)}, the assembly has {comps} components.");
+
+        // longer than the space above the title block: one more column left of the title block, from the bottom of the frame up
+        var pos = (double[])((Annotation)ta.GetAnnotation()).GetPosition();
+        double rand = Math.Max(W - pos[0], 0.005);
+        double tw = Enumerable.Range(0, ta.ColumnCount).Sum(i => ta.GetColumnWidth(i));
+        int boven = (int)Math.Floor((H - rand - pos[1] - hh) / rh);
+        int links = (int)Math.Floor((0.75 * H - rand - hh) / rh);
+        _log($"Parts list: anchor {pos[0] * 1000:0.#}, {pos[1] * 1000:0.#} mm, width {tw * 1000:0.#} mm, header {hh * 1000:0.##} mm; {boven} rows above the title block, {links} in the column left of it");
+        double isoX0 = rand, isoX1 = pos[0] - tw - 0.005, isoY0 = rand, isoY1 = H - rand;
+        if (rijen.Count > boven)
+        {
+            if (rijen.Count - boven > links) Warnings.Add($"Parts list: {rijen.Count} rows do not fit in two columns ({boven} + {links}).");
+            ta.HorizontalAutoSplit(boven, (int)swHorizontalAutoSplitApply_e.swHorizontalAutoSplitApply_ThisTimeOnly,
+                                   (int)swHorizontalAutoSplitPlacementOfSplitTable_e.swHorizontalAutoSplitPlacementOfSplitTable_NextToLastSplit);
+            var delen = ((object[])bom.BomFeature.GetTableAnnotations()).Cast<TableAnnotation>()
+                        .Select(t => { int idx = 0, nn = 0, r0 = 0, r1 = 0; t.GetSplitInformation(ref idx, ref nn, ref r0, ref r1); return (t, idx, r0, r1); })
+                        .ToList();
+            // the anchored part holds item 1; the others go left of it, nearest items first
+            var vast = delen.FirstOrDefault(d => d.t.Anchored);
+            if (vast.t is null) vast = delen.OrderByDescending(d => d.idx).First();
+            var rest = delen.Where(d => d.t != vast.t).OrderByDescending(d => d.idx).ToList();
+            for (int k = 0; k < rest.Count; k++)
+            {
+                rest[k].t.AnchorType = (int)swBOMConfigurationAnchorType_e.swBOMConfigurationAnchor_BottomRight;
+                ((Annotation)rest[k].t.GetAnnotation()).SetPosition2(pos[0] - (k + 1) * tw, rand, 0);
+            }
+            _log("Parts list split: " + string.Join("; ", delen.Select(d =>
+            {
+                var p = (double[])((Annotation)d.t.GetAnnotation()).GetPosition();
+                return $"part {d.idx} rows {d.r0}..{d.r1}{(d.t == vast.t ? " (on the title block)" : "")} at {p[0] * 1000:0.#}, {p[1] * 1000:0.#} mm";
+            })));
+            if (pos[0] - (rest.Count + 1) * tw < rand - 1e-4) Warnings.Add($"Parts list: {rest.Count + 1} columns do not fit next to each other on the sheet.");
+            int hoogste = rest.Count == 0 ? 0 : rest.Max(d => d.r1 - d.r0 + 1);       // RowCount of a split part is the whole table
+            isoY0 = rand + hh + hoogste * rh + 0.008;
+        }
+        // the isometric view in the free corner, as large as fits
+        vb.Position = new[] { (isoX0 + isoX1) / 2, (isoY0 + isoY1) / 2 };
+        foreach (var s in new[] { 0.2, 0.1, 0.05, 0.02 })
+        {
+            vb.ScaleDecimal = s;
+            var ol = (double[])vb.GetOutline();
+            if (ol[2] - ol[0] <= isoX1 - isoX0 && ol[3] - ol[1] <= isoY1 - isoY0) break;
+        }
+        vb.Position = new[] { (isoX0 + isoX1) / 2, (isoY0 + isoY1) / 2 };
+        var io = (double[])vb.GetOutline();
+        _log($"Isometric view on the parts list sheet: 1:{1 / vb.ScaleDecimal:0}, {io[0] * 1000:0},{io[1] * 1000:0} .. {io[2] * 1000:0},{io[3] * 1000:0} mm (box {isoX0 * 1000:0},{isoY0 * 1000:0} .. {isoX1 * 1000:0},{isoY1 * 1000:0})");
+        if (io[2] - io[0] > isoX1 - isoX0 + 1e-4 || io[3] - io[1] > isoY1 - isoY0 + 1e-4) Warnings.Add("Parts list sheet: the isometric view does not fit in the free corner.");
+        doc.ClearSelection2(true);
+        return (bom, pos[0] - tw, pos[0], rand, pos[1]);
+    }
+
+    /// <summary>Debug: opens an assembly drawing and reports, for the first members, where the balloon pick point lands and what it selects.</summary>
+    /// <summary>Debug: the title-block notes of a drawing (raw text, shown text, place, alignment, extent) near "Gewicht".</summary>
+    public void ProbeTitel(string drwPad)
+    {
+        int e = 0, w = 0;
+        var doc = (ModelDoc2)_sw.OpenDoc6(drwPad, (int)swDocumentTypes_e.swDocDRAWING, (int)swOpenDocOptions_e.swOpenDocOptions_Silent, "", ref e, ref w)
+                  ?? throw new IOException($"cannot open {drwPad} ({e})");
+        var drw = (DrawingDoc)doc;
+        foreach (string blad in (string[])drw.GetSheetNames())
+        {
+            drw.ActivateSheet(blad);
+            var v = (View)drw.GetFirstView();
+            for (var n = (Note)v.GetFirstNote(); n != null; n = (Note)n.GetNext())
+            {
+                string raw = n.PropertyLinkedText ?? "", txt = n.GetText() ?? "";
+                if (!raw.Contains("Gewicht") && txt.Trim() != "gram") continue;
+                var p = (double[])n.GetTextPoint2();
+                var ext = (double[]?)n.GetExtent();
+                _log($"[{blad}] raw '{raw}' shown '{txt}' at {F(p[0] * 1000)},{F(p[1] * 1000)} just {n.GetTextJustification()} " +
+                     $"extent {(ext is null ? "-" : string.Join(",", ext.Select(q => F(q * 1000))))}");
+            }
+        }
+        foreach (var naam in new[] { "Gewicht / Weight", "Weight", "Gewicht" })
+        {
+            var cpm = doc.Extension.get_CustomPropertyManager("");
+            cpm.Get6(naam, false, out string val, out string res, out bool _, out bool _);
+            _log($"drawing property '{naam}': '{val}' -> '{res}'");
+        }
+    }
+
+    public void ProbeBalloons(string drwPad)
+    {
+        int e = 0, w = 0;
+        var doc = (ModelDoc2)_sw.OpenDoc6(drwPad, (int)swDocumentTypes_e.swDocDRAWING, (int)swOpenDocOptions_e.swOpenDocOptions_Silent, "", ref e, ref w)
+                  ?? throw new IOException($"cannot open {drwPad} ({e})");
+        var drw = (DrawingDoc)doc;
+        drw.ActivateSheet(((string[])drw.GetSheetNames())[0]);
+        View? v = null;
+        for (var x = (View)((View)drw.GetFirstView()).GetNextView(); x != null; x = (View)x.GetNextView()) { v ??= x; _log($"view {x.Name} pos {string.Join(",", ((double[])x.Position).Select(p => F(p * 1000)))} outline {string.Join(",", ((double[])x.GetOutline()).Select(p => F(p * 1000)))} scale {x.ScaleDecimal}"); }
+        if (v is null) return;
+        var mu = (MathUtility)_sw.GetMathUtility();
+        var xf = v.ModelToViewTransform;
+        var sm = (SelectionMgr)doc.SelectionManager;
+        foreach (var b in _m.Members.Take(4))
+        {
+            var pick = b.Origin + b.AxisX * (b.L / 2) + b.AxisY * b.FlatY.y1;
+            var a = (double[])((MathPoint)((MathPoint)mu.CreatePoint(new[] { pick.X * MM, pick.Y * MM, pick.Z * MM })).MultiplyTransform(xf)).ArrayData;
+            foreach (var typ in new[] { "EDGE", "FACE", "" })
+            {
+                doc.ClearSelection2(true);
+                bool ok = doc.Extension.SelectByID2("", typ, a[0], a[1], 0, false, 0, null, 0);
+                var c = sm.GetSelectedObjectsComponent4(1, -1) as Component2;
+                _log($"{b.Mem.A}-{b.Mem.B}: model {F(pick.X)},{F(pick.Y)},{F(pick.Z)} mm -> sheet {F(a[0] * 1000)},{F(a[1] * 1000)} mm; {typ}: {ok}, type {(ok ? sm.GetSelectedObjectType3(1, -1) : -1)}, component {c?.Name2 ?? "-"}");
+            }
+        }
+        doc.ClearSelection2(true);
+        var comps = ((object[])v.GetVisibleComponents()).Cast<Component2>().ToList();
+        _log($"visible components: {comps.Count}, e.g. {string.Join(" | ", comps.Take(3).Select(c => c.Name2))}");
+        foreach (var c in comps.Where(c => c.Name2.Contains("hoek")).Take(3).Concat(comps.Where(c => c.Name2.Contains("Bolt")).Take(1)))
+        {
+            var rand = LangsteRand(v, c);
+            bool sel = rand is not null && v.SelectEntity(rand, false);
+            var bo = (BalloonOptions)doc.Extension.CreateBalloonOptions();
+            bo.Style = (int)swBalloonStyle_e.swBS_Circular;
+            bo.Size = (int)swBalloonFit_e.swBF_2Chars;
+            bo.UpperTextContent = (int)swBalloonTextContent_e.swBalloonTextItemNumber;
+            var note = sel ? doc.Extension.InsertBOMBalloon2(bo) : null;
+            var ann = note?.GetAnnotation() as Annotation;
+            _log($"{c.Name2}: edges {((object[])v.GetVisibleEntities2(c, (int)swViewEntityType_e.swViewEntityType_Edge))?.Length ?? 0}, selected {sel}, balloon '{note?.GetText()}' at {(ann is null ? "-" : string.Join(",", ((double[])ann.GetPosition()).Select(p => F(p * 1000))))}");
+            doc.ClearSelection2(true);
+        }
+    }
+
+    /// <summary>The longest edge of a component that the view shows (for a member: one of its long edges).</summary>
+    static Entity? LangsteRand(View v, Component2 c)
+    {
+        Entity? best = null; double lang = -1;
+        foreach (var o in (object[]?)v.GetVisibleEntities2(c, (int)swViewEntityType_e.swViewEntityType_Edge) ?? Array.Empty<object>())
+        {
+            if (o is not Edge ed) continue;
+            var cp = (CurveParamData)ed.GetCurveParams3();
+            double l = ((Curve)ed.GetCurve()).GetLength3(cp.UMinValue, cp.UMaxValue);
+            if (l > lang) { lang = l; best = (Entity)ed; }
+        }
+        return best;
+    }
+
+    static double AfstandTotLijn((double x, double y) p, (double x, double y) a, (double x, double y) b)
+    {
+        double dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+        double t = l2 < 1e-18 ? 0 : Math.Clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / l2, 0, 1);
+        double ex = a.x + t * dx - p.x, ey = a.y + t * dy - p.y;
+        return Math.Sqrt(ex * ex + ey * ey);
+    }
+
+    /// <summary>A balloon with the item number on every piece in the front view, the leader on an edge of that piece (checked by selecting it),
+    /// the balloon beside the member, clear of the other balloons, the members and the title block. Returns the number of balloons placed.</summary>
+    int Ballonnen(ModelDoc2 doc, View v, double W, double H, double rand, (double x0, double x1, double y0, double y1) tb)
+    {
+        var mu = (MathUtility)_sw.GetMathUtility();
+        var xf = v.ModelToViewTransform;
+        (double x, double y) Blad(Vec3 p)
+        {
+            var a = (double[])((MathPoint)((MathPoint)mu.CreatePoint(new[] { p.X * MM, p.Y * MM, p.Z * MM })).MultiplyTransform(xf)).ArrayData;
+            return (a[0], a[1]);
+        }
+        var knoop = _m.Stacks.ToDictionary(s => s.Node, s => s.Centre);
+        var lijnen = _m.Members.Where(b => knoop.ContainsKey(b.Start) && knoop.ContainsKey(b.End)).Select(b => (a: Blad(knoop[b.Start]), b: Blad(knoop[b.End]))).ToList();
+        var vp = (double[])v.Position;
+        const double r = 0.0045;                                                  // balloon radius on the sheet (2 characters)
+        var geplaatst = new List<(double x, double y)>();
+        var zichtbaar = ((object[]?)v.GetVisibleComponents() ?? Array.Empty<object>()).Cast<Component2>().ToList();
+        bool Vrij((double x, double y) c, double marge) =>
+            c.x > rand + r + 0.002 && c.x < W - rand - r - 0.002 && c.y > rand + r + 0.002 && c.y < H - rand - r - 0.002 &&
+            !(c.x > tb.x0 - r - 0.003 && c.x < tb.x1 + r && c.y < tb.y1 + r + 0.030) &&                 // title block and the note above it
+            geplaatst.All(g => Math.Sqrt((g.x - c.x) * (g.x - c.x) + (g.y - c.y) * (g.y - c.y)) > 2 * r + 0.0015 * marge) &&
+            lijnen.All(l => AfstandTotLijn(c, l.a, l.b) > r + 0.001 * marge);
+        int n = 0, mis = 0;
+        var ballon = new List<(Note note, string nr, (double x, double y) at)>();
+        int aanhechtFout = 0, opMidden = 0;
+        foreach (var (nr, comp, pick, dir, L) in _ballonnen)
+        {
+            var p0 = Blad(pick); var p1 = Blad(pick + dir * 10);
+            double dx = p1.x - p0.x, dy = p1.y - p0.y, dl = Math.Sqrt(dx * dx + dy * dy);
+            if (dl < 1e-12) { dx = 1; dy = 0; } else { dx /= dl; dy /= dl; }
+            // select the longest edge this view shows of this piece (selecting by sheet coordinates only hits the view when SOLIDWORKS is hidden)
+            var at = p0;
+            var vc = zichtbaar.FirstOrDefault(c => c.Name2 == comp || c.Name2.EndsWith("/" + comp));
+            var rnd = vc is null ? null : LangsteRand(v, vc);
+            doc.ClearSelection2(true);
+            if (rnd is null || !v.SelectEntity(rnd, false))
+            { mis++; Warnings.Add($"Assembly drawing: {nr} ({comp}) has no visible edge in the front view for its balloon."); continue; }
+            // pick point = the middle of the piece on the sheet: the balloon's leader is attached where the edge was picked
+            // (without it SOLIDWORKS takes an end of the edge, at a joint, where many leaders would meet)
+            ((SelectionMgr)doc.SelectionManager).SetSelectionPoint2(1, -1, at.x, at.y, 0);
+            var bo = (BalloonOptions)doc.Extension.CreateBalloonOptions();
+            bo.Style = (int)swBalloonStyle_e.swBS_Circular;
+            bo.Size = (int)swBalloonFit_e.swBF_2Chars;
+            bo.UpperTextContent = (int)swBalloonTextContent_e.swBalloonTextItemNumber;
+            var note = doc.Extension.InsertBOMBalloon2(bo);
+            doc.ClearSelection2(true);
+            if (note is null) { mis++; Warnings.Add($"Assembly drawing: the balloon for {nr} could not be inserted."); continue; }
+            // sort by the point where SOLIDWORKS really attached the leader (on the selected edge); moving that point would unlink the balloon
+            // from its component (it then shows "?")
+            var lpt = ((Annotation)note.GetAnnotation()).GetLeaderPointsAtIndex(0) as double[];
+            if (lpt is { Length: >= 3 })
+            {
+                int best = 0; double bd = double.MaxValue;
+                for (int q = 0; q < lpt.Length / 3; q++)
+                {
+                    double dd = Math.Pow(lpt[3 * q] - at.x, 2) + Math.Pow(lpt[3 * q + 1] - at.y, 2);
+                    if (dd < bd) { bd = dd; best = q; }
+                }
+                at = (lpt[3 * best], lpt[3 * best + 1]);
+                if (Math.Sqrt(bd) < 0.0015) opMidden++;
+            }
+            else aanhechtFout++;
+            ballon.Add((note, nr, at));
+            n++;
+        }
+
+        // Layout as on a workshop drawing: the balloons stand in straight columns left and right of the view and in rows above and below it,
+        // each on the side nearest to its piece, in the order of the pieces along that side (so leaders do not cross), at a fixed pitch.
+        // A side that is full gets a second, staggered row.
+        var ol = (double[])v.GetOutline();
+        const double afst = 0.012, pitch = 2 * r + 0.002, rij2 = 0.010;
+        double bx0 = ol[0], by0 = ol[1], bx1 = ol[2], by1 = ol[3];
+        var zijden = new List<(int i, double t)>[4];                               // 0 left, 1 right, 2 bottom, 3 top
+        for (int z = 0; z < 4; z++) zijden[z] = new();
+        for (int i = 0; i < ballon.Count; i++)
+        {
+            var a = ballon[i].at;
+            var d = new[] { a.x - bx0, bx1 - a.x, a.y - by0, by1 - a.y };
+            int z = Array.IndexOf(d, d.Min());
+            zijden[z].Add((i, z < 2 ? a.y : a.x));
+        }
+        // too many for one side: move the pieces nearest to a corner to the neighbouring side with room
+        // columns reach 30 mm past the view at top and bottom; rows stay between the columns
+        (double lo, double hi) Bereik(int z) => z < 2
+            ? (Math.Max(by0 - 0.045, rand + r + 0.002), Math.Min(by1 + 0.045, H - rand - r - 0.002))
+            : (bx0 + r, bx1 - r);
+        int Cap(int z) { var (lo, hi) = Bereik(z); return (int)Math.Floor((hi - lo) / pitch) + 1; }
+        for (int ronde = 0; ronde < 4; ronde++)
+            for (int z = 0; z < 4; z++)
+                while (zijden[z].Count > 2 * Cap(z))
+                {
+                    var buren = z < 2 ? new[] { 2, 3 } : new[] { 0, 1 };
+                    int doel = buren.OrderBy(q => zijden[q].Count - 2 * Cap(q)).First();
+                    var weg = zijden[z].OrderBy(e => Math.Abs((z < 2 ? (doel == 2 ? by0 : by1) : (doel == 0 ? bx0 : bx1)) - e.t)).First();
+                    zijden[z].Remove(weg);
+                    var a = ballon[weg.i].at;
+                    zijden[doel].Add((weg.i, doel < 2 ? a.y : a.x));
+                }
+        int dubbel = 0;
+        for (int z = 0; z < 4; z++)
+        {
+            var lijst = zijden[z].OrderBy(e => e.t).ToList();
+            if (lijst.Count == 0) continue;
+            var (lo, hi) = Bereik(z);
+            bool twee = lijst.Count > Cap(z);
+            if (twee) dubbel++;
+            double s = twee ? pitch / 2 : pitch;
+            // wanted place: opposite the piece; then spread to the pitch, keeping the order, inside lo..hi
+            var t = lijst.Select(e => Math.Clamp(e.t, lo, hi)).ToArray();
+            for (int k = 1; k < t.Length; k++) t[k] = Math.Max(t[k], t[k - 1] + s);
+            if (t[^1] > hi) { t[^1] = hi; for (int k = t.Length - 2; k >= 0; k--) t[k] = Math.Min(t[k], t[k + 1] - s); }
+            if (t[0] < lo) { double sh = lo - t[0]; for (int k = 0; k < t.Length; k++) t[k] += sh; }
+            for (int k = 0; k < lijst.Count; k++)
+            {
+                double uit = afst + r + (twee && k % 2 == 1 ? rij2 : 0);
+                var plek = z switch
+                {
+                    0 => (x: bx0 - uit, y: t[k]),
+                    1 => (x: bx1 + uit, y: t[k]),
+                    2 => (x: t[k], y: by0 - uit),
+                    _ => (x: t[k], y: by1 + uit),
+                };
+                if (!Vrij(plek, 0)) Warnings.Add($"Assembly drawing: the balloon of {ballon[lijst[k].i].nr} is outside the free area or touches another one.");
+                var an = (Annotation)ballon[lijst[k].i].note.GetAnnotation();
+                an.SetPosition2(plek.x, plek.y, 0);
+                geplaatst.Add(plek);
+            }
+        }
+        _log($"Balloons placed: {n}, not placed {mis}; left {zijden[0].Count}, right {zijden[1].Count}, below {zijden[2].Count}, above {zijden[3].Count}" +
+             (dubbel > 0 ? $", {dubbel} side(s) with two staggered rows" : "") + $"; leaders on the middle of their piece: {opMidden}/{ballon.Count}");
+        if (aanhechtFout > 0) Warnings.Add($"Assembly drawing: the leader point of {aanhechtFout} balloon(s) could not be read; their order may cross.");
+        return n;
+    }
+
+    /// <summary>Part drawing, plan view: the distance from the end edge to the centre of hole 1 (= the overhang), as a reference dimension
+    /// above the piece. Checked against the plan; a warning when it cannot be made.</summary>
+    void GatAfstand(ModelDoc2 doc, View plan, BoltedMember b)
+    {
+        Edge? gat = null, eind = null; double eindLang = 0;
+        foreach (var o in (object[]?)plan.GetVisibleEntities2(null, (int)swViewEntityType_e.swViewEntityType_Edge) ?? Array.Empty<object>())
+        {
+            if (o is not Edge ed) continue;
+            var c = (Curve)ed.GetCurve();
+            if (c.IsCircle())
+            {
+                var cp = (double[])c.CircleParams;
+                if (Math.Abs(cp[0]) < 1e-6 && Math.Abs(cp[1]) < 1e-6 && (gat is null || Math.Abs(cp[6] - (_m.Bolt.D + 0.5) / 2 * MM) < 1e-7)) gat = ed;
+            }
+            else if (c.IsLine())
+            {
+                var s = (double[])((Vertex)ed.GetStartVertex())?.GetPoint() ?? new double[3];
+                var t = (double[])((Vertex)ed.GetEndVertex())?.GetPoint() ?? new double[3];
+                double l = Math.Sqrt(Math.Pow(t[1] - s[1], 2) + Math.Pow(t[2] - s[2], 2));
+                if (Math.Abs(s[0] / MM + b.Overhang) < 1e-4 && Math.Abs(t[0] / MM + b.Overhang) < 1e-4 && l > eindLang) { eind = ed; eindLang = l; }
+            }
+        }
+        string nr = b.Mem.A + "-" + b.Mem.B;
+        if (gat is null || eind is null) { Warnings.Add($"Drawing of {nr}: hole 1 or the end edge is not visible in the plan view; no hole distance."); return; }
+        var mu = (MathUtility)_sw.GetMathUtility();
+        var p = (double[])((MathPoint)((MathPoint)mu.CreatePoint(new[] { -b.Overhang / 2 * MM, (b.FlatY.y1 + 8) * MM, b.T * MM })).MultiplyTransform(plan.ModelToViewTransform)).ArrayData;
+        doc.ClearSelection2(true);
+        plan.SelectEntity(eind, false);
+        plan.SelectEntity(gat, true);
+        var dd = doc.AddDimension2(p[0], p[1], 0) as DisplayDimension;
+        doc.ClearSelection2(true);
+        double v = dd is null ? double.NaN : ((Dimension)dd.GetDimension2(0)).SystemValue / MM;
+        if (dd is null || Math.Abs(v - b.Overhang) > 0.01) Warnings.Add($"Drawing of {nr}: the hole distance reads {F(v)} mm, expected {F(b.Overhang)} mm.");
+    }
+
     void Tekeningen(string tpl)
     {
-        // ---- assembly drawing: front view (the truss plane), isometric view, parts list and balloons
+        // ---- assembly drawing. Sheet 1: the front view (the truss plane) as large as fits, a balloon with the item number on every piece.
+        //      Sheet 2 "Stuklijst": the parts list on the title block and an isometric view.
         _log("Assembly drawing ...");
         {
             var (drw, doc, W, H) = NieuweTekening(tpl);
+            var blad1 = (Sheet)drw.GetCurrentSheet();
+            VulTekeningnummer(drw, $"{_naam} blad 1");
             var xs = _m.Stacks.Select(s => s.Centre.X).ToList();
             var ys = _m.Stacks.Select(s => s.Centre.Y).ToList();
-            double bw = (xs.Max() - xs.Min() + 60) * MM, bh = (ys.Max() - ys.Min() + 60) * MM;
-            double sc = Schaal(bw, bh, 0.58 * W, 0.62 * H);
-            var v = Aanzicht(drw, AssemblyPath, "*Front", 0.33 * W, 0.58 * H, sc);
-            var iso = Aanzicht(drw, AssemblyPath, "*Isometric", 0.80 * W, 0.80 * H, sc / 2);
-            iso.SetDisplayMode4(false, (int)swDisplayMode_e.swSHADED_EDGES, true, true, false);
-            string? bt = BomSjabloon(tpl);
-            var bom = v.InsertBomTable4(true, 0.98 * W, 0.98 * H, (int)swBOMConfigurationAnchorType_e.swBOMConfigurationAnchor_TopRight,
-                                        (int)swBomType_e.swBomType_TopLevelOnly, "", bt ?? "", false, (int)swNumberingType_e.swNumberingType_Flat, false);
-            if (bom is null) Warnings.Add("The parts list could not be inserted.");
-            else
-            {
-                var ta = (TableAnnotation)bom;
-                var kol = Enumerable.Range(0, ta.ColumnCount).Select(i => $"{ta.GetColumnTitle2(i, true)}={bom.GetColumnCustomProperty(i)}");
-                _log("Parts list columns: " + string.Join(" | ", kol));
-            }
-            doc.ClearSelection2(true);
-            doc.Extension.SelectByID2(v.Name, "DRAWINGVIEW", 0, 0, 0, false, 0, null, 0);
-            var opt = drw.CreateAutoBalloonOptions();
-            opt.Layout = (int)swBalloonLayoutType_e.swDetailingBalloonLayout_Square;
-            opt.IgnoreMultiple = true;
-            opt.ItemNumberStart = 1;
-            drw.AutoBalloon5(opt);
-            doc.ClearSelection2(true);
-            Eigenschappen(doc, ("Titel", _t.Title), ("Title", _t.Title), ("Tekeningnummer", _naam), ("Omschrijving", "Assembly"));
+            double ex = (xs.Max() - xs.Min() + 40) * MM, ey = (ys.Max() - ys.Min() + 40) * MM;
+            var (bom, tx0, tx1, ty0, ty1) = Stuklijst(drw, tpl, blad1, W, H);
+            drw.ActivateSheet(blad1.GetName());
+            double rand = bom is null ? 0.01 : W - tx1;
+            if (bom is null) { tx0 = 0.55 * W; tx1 = W - rand; ty0 = rand; ty1 = 0.29 * H; }
+            // left of the title block, or above it: the larger scale wins; room for the balloons around the view
+            const double m = 0.032;                                               // balloon columns: 12 mm out + radius + a possible second row
+            var gebieden = new[] { (x0: rand + m, x1: tx0 - m, y0: rand + m, y1: H - rand - m), (x0: rand + m, x1: W - rand - m, y0: ty1 + m, y1: H - rand - m) };
+            var g = gebieden.OrderByDescending(a => Schaal(ex, ey, a.x1 - a.x0, a.y1 - a.y0)).First();
+            double sc = Schaal(ex, ey, g.x1 - g.x0, g.y1 - g.y0);
+            var v = Aanzicht(drw, AssemblyPath, "*Front", (g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2, sc);
+            _log($"Front view 1:{1 / sc:0} in {(g == gebieden[0] ? "the space left of" : "the space above")} the title block");
+            if (bom is not null) v.SetKeepLinkedToBOM(true, bom.BomFeature.Name);
+            int geplaatst = Ballonnen(doc, v, W, H, rand, (tx0, tx1, ty0, ty1));
+            // every balloon must show an item number of the list ("*" = a part that is not in the list, "?" = no longer attached), each piece once;
+            // after a rebuild, so the check sees what the PDF will show
+            doc.ForceRebuild3(false);
+            var nummers = new List<string>();
+            for (var n = (Note)v.GetFirstNote(); n is not null; n = (Note)n.GetNext())
+                if (n.IsBomBalloon()) nummers.Add(n.GetText() ?? "");
+            int los = nummers.Count(t => !int.TryParse(t, out _));
+            int uniek = nummers.Where(t => int.TryParse(t, out _)).Distinct().Count();
+            _log($"Balloons: {nummers.Count}, distinct item numbers {uniek}, without a number {los} (pieces with a balloon expected: {_ballonnen.Count})");
+            if (los > 0 || uniek != _ballonnen.Count || nummers.Count != uniek) Warnings.Add($"Assembly drawing: {nummers.Count} balloons, {uniek} distinct numbers, {los} without a number, expected {_ballonnen.Count}.");
+            // what is hidden under the bolt head: nut, washers and fillers, by piece number
+            int n0 = _m.Members.Select(x => x.Key).Distinct().Count();
+            string bout = Stuknummer(n0 + 1), moer = Stuknummer(n0 + 2), ring = Stuknummer(n0 + 3);
+            string vul = _vulPaden.Count == 0 ? $"vulringen {ring}" : "vulringen " + string.Join(", ", Enumerable.Range(n0 + 4, _vulPaden.Count).Select(Stuknummer)) + $" en {ring}";
+            doc.ClearSelection2(true);                                               // nothing selected: a note without a leader
+            var noot = doc.InsertNote($"Per knoop ({_m.Stacks.Count}x): bout {bout}, moer {moer},\n" +
+                                      $"ring {ring} onder de kop en onder de moer;\n" +
+                                      $"{vul} waar de lagen niet aansluiten.\n" +
+                                      $"Alles gebout, M{_m.Bolt.D} {_m.Bolt.Grade}. Tekeningnr. stuk = {_naam} Pnn.");
+            noot?.SetTextPoint(tx0 + 0.003, ty1 + 0.026, 0);                        // in the strip above the title block, kept free of balloons
+            Eigenschappen(doc, ("Titel", _t.Title), ("Title", _t.Title), ("Tekeningnummer", _naam), ("Omschrijving", "Samenstelling / Assembly"));
             OpslaanTekening(doc, $"{_naam}.SLDDRW");
         }
+        if (!PartDrawings) return;
         // ---- one drawing per angle: plan view with the holes (front), elevation with the standing leg and notches, end view
         int i = 0;
         foreach (var (key, (pad, nr, b, count)) in _delen.OrderBy(kv => kv.Value.nr))
@@ -1058,6 +1592,7 @@ public sealed class SolidWorksBuilder
             // the dimensions marked for drawing (length, hole spacing and diameter, notch lengths, legs), once, before the flat pattern
             drw.InsertModelAnnotations3((int)swImportModelItemsSource_e.swImportModelItemsFromEntireModel,
                                         (int)swInsertAnnotation_e.swInsertDimensionsMarkedForDrawing, true, true, false, false);
+            GatAfstand(doc, plan, b);
             // the unfolded strip as it is cut from the sheet, lengthwise like the other views
             var flat = drw.CreateFlatPatternViewFromModelView3(pad, nr, xm, 0.44 * H, 0, false, false);
             if (flat is not null)
