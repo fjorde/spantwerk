@@ -617,11 +617,25 @@ public sealed class SolidWorksBuilder
     }
 
     /// <summary>The HHS title block has the drawing number as plain text "[ tekeningnr ]": put the number in.</summary>
-    static void VulTekeningnummer(DrawingDoc drw, string nummer)
+    void VulTekeningnummer(DrawingDoc drw, string nummer)
     {
         var blad = (View)drw.GetFirstView();
+        Note? waarde = null, eenheid = null;
         for (var n = (Note)blad.GetFirstNote(); n is not null; n = (Note)n.GetNext())
+        {
             if ((n.GetText() ?? "").Replace(" ", "").Equals("[tekeningnr]", StringComparison.OrdinalIgnoreCase)) n.SetText(nummer);
+            if ((n.PropertyLinkedText ?? "").Contains("Gewicht / Weight")) waarde = n;
+            if ((n.GetText() ?? "").Trim() == "gram") eenheid = n;
+        }
+        // HHS template: the weight is right-aligned so that it ends 2 mm INTO the word "gram" ("22gram");
+        // end it 1.2 mm before "gram" instead
+        if (waarde is null || eenheid is null) return;
+        var g = (double[])eenheid.GetExtent();
+        var p = (double[])waarde.GetTextPoint2();
+        ((Annotation)waarde.GetAnnotation()).SetPosition2(g[0] - 0.0012, p[1], 0);
+        // right-aligned: the text point is the right end of the text (the extent of a note on a new sheet can still be stale here)
+        var q = (double[])waarde.GetTextPoint2();
+        if (q[0] > g[0] - 0.0005) Warnings.Add($"{nummer}: the weight in the title block still touches \"gram\" ({F(q[0] * 1000)} / {F(g[0] * 1000)} mm).");
     }
 
     /// <summary>A plane across the member (normal along X) at x [mm] in the standing leg: the end of a notch.</summary>
@@ -1241,6 +1255,35 @@ public sealed class SolidWorksBuilder
     }
 
     /// <summary>Debug: opens an assembly drawing and reports, for the first members, where the balloon pick point lands and what it selects.</summary>
+    /// <summary>Debug: the title-block notes of a drawing (raw text, shown text, place, alignment, extent) near "Gewicht".</summary>
+    public void ProbeTitel(string drwPad)
+    {
+        int e = 0, w = 0;
+        var doc = (ModelDoc2)_sw.OpenDoc6(drwPad, (int)swDocumentTypes_e.swDocDRAWING, (int)swOpenDocOptions_e.swOpenDocOptions_Silent, "", ref e, ref w)
+                  ?? throw new IOException($"cannot open {drwPad} ({e})");
+        var drw = (DrawingDoc)doc;
+        foreach (string blad in (string[])drw.GetSheetNames())
+        {
+            drw.ActivateSheet(blad);
+            var v = (View)drw.GetFirstView();
+            for (var n = (Note)v.GetFirstNote(); n != null; n = (Note)n.GetNext())
+            {
+                string raw = n.PropertyLinkedText ?? "", txt = n.GetText() ?? "";
+                if (!raw.Contains("Gewicht") && txt.Trim() != "gram") continue;
+                var p = (double[])n.GetTextPoint2();
+                var ext = (double[]?)n.GetExtent();
+                _log($"[{blad}] raw '{raw}' shown '{txt}' at {F(p[0] * 1000)},{F(p[1] * 1000)} just {n.GetTextJustification()} " +
+                     $"extent {(ext is null ? "-" : string.Join(",", ext.Select(q => F(q * 1000))))}");
+            }
+        }
+        foreach (var naam in new[] { "Gewicht / Weight", "Weight", "Gewicht" })
+        {
+            var cpm = doc.Extension.get_CustomPropertyManager("");
+            cpm.Get6(naam, false, out string val, out string res, out bool _, out bool _);
+            _log($"drawing property '{naam}': '{val}' -> '{res}'");
+        }
+    }
+
     public void ProbeBalloons(string drwPad)
     {
         int e = 0, w = 0;

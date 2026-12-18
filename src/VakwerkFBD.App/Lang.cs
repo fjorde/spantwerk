@@ -33,6 +33,12 @@ public static class Lang
 
     static readonly (string, string)[] Zinsdelen =
     {
+        // template titles and load points (inside longer texts: window title, requirement rows); before the single words below
+        ("KUBO greenhouse roof truss", "KUBO kasdakspant"), ("Octatube roof with cantilever", "Octatube-dak met uitkraging"),
+        ("Mammoet quay crane", "Mammoet-kadekraan"),
+        ("heating element (inside the truss, resting on the bottom chord)", "warmte-element (in het vakwerk, rustend op de onderrand)"),
+        ("carabiner at the cantilever", "karabiner aan de uitkraging"), ("carabiner above the water", "karabiner boven het water"),
+        (": node ", ": knoop "), (", total ", ", totaal "),
         ("no member passes through the free space", "geen staaf door de vrij te houden ruimte"),
         (", free space at ", ", vrije ruimte op "), ("; it does not fit anywhere between the bolts either", "; hij past ook nergens tussen de bouten"),
         (", tower legs on the bolts (", ", torenpoten op de bouten ("), ("walls ", "wanden "), ("outer bolt left", "buitenste bout links"),
@@ -168,6 +174,8 @@ public static class Lang
         (new(@"^Mirror node: (\S+) \(moves along when you drag\)\.$"), "Spiegelknoop: $1 (beweegt mee bij slepen)."),
         (new(@"^✔  Meets the requirements of (.+)$"), "✔  Voldoet aan de eisen van $1"),
         (new(@"^✖  Does not meet (\d+) requirements? of (.+)$"), "✖  Voldoet niet aan $1 eis(en) van $2"),
+        (new(@"^Test load (.+) kg, max\. deflection (.+) mm\. Load capacity and deflection are checked once every member has a profile \(Optimize, F6\)\.$"),
+            "Testlast $1 kg, max. doorbuiging $2 mm. Draagkracht en doorbuiging worden getoetst zodra elke staaf een profiel heeft (Optimaliseren, F6)."),
         (new(@"^Test load (.+) kg, max\. deflection (.+) mm\.(.*)$"), "Testlast $1 kg, max. doorbuiging $2 mm.$3"),
         (new(@"^Project requirements (.+)$"), "Projecteisen $1"),
         (new(@"^Cutting plan - (.+)$"), "Snijplan - $1"),
@@ -222,6 +230,78 @@ public static class Lang
     // ------------------------------------------------------------------ exact phrases
     static readonly Dictionary<string, string> Nl = new()
     {
+        // project booklet (Requirements.cs): general rules, assignments and assumptions per template
+        ["Test load at least 70 kg, static; failure = more than 80 mm deflection after first loading."] =
+            "Testlast minstens 70 kg, statisch; bezwijken = meer dan 80 mm doorbuiging na de eerste belasting.",
+        ["Winner: highest carried load divided by own weight (efficiency)."] = "Winnaar: hoogste gedragen last gedeeld door het eigen gewicht (efficiëntie).",
+        ["Per group one sheet of steel DC01 and one sheet of aluminium 1050A (2 mm), 1000 x 500 mm +/- 10 mm."] =
+            "Per groep één plaat staal DC01 en één plaat aluminium 1050A (2 mm), 1000 x 500 mm +/- 10 mm.",
+        ["Bolts M4 / M5 x 12 / 16 mm (8.8, socket head), nuts DIN 934, washers DIN 125/325."] =
+            "Bouten M4 / M5 x 12 / 16 mm (8.8, binnenzeskant), moeren DIN 934, ringen DIN 125/325.",
+        ["Machines: punch, press brake, guillotine. Strips max. 50 cm (booklet step 17; longer members: 2 or more parts)."] =
+            "Machines: pons, kantbank, guillotine. Stroken max. 50 cm (boekje stap 17; langere staven: 2 of meer delen).",
+        ["Lightest possible roof truss that rests on the ground on two sides and carries a heating element " +
+         "(70 kg, round wooden shape 250 x 250 mm) inside the truss. Free space 900 x 700 mm to keep clear, maximum height 1200 mm. " +
+         "Only the outer bolts (52.5 mm from each pallet edge) hold the structure; the free space may lie anywhere between them. " +
+         "The truss must use both metals: steel DC01 and aluminium 1050A. Every member is one strip of at most 50 cm."] =
+            "Zo licht mogelijk dakspant dat aan twee kanten op de grond rust en een warmte-element (70 kg, rond houten vorm 250 x 250 mm) " +
+            "in het vakwerk draagt. Vrije ruimte 900 x 700 mm vrijhouden, maximale hoogte 1200 mm. Alleen de buitenste bouten (52,5 mm " +
+            "van elke palletrand) houden de constructie vast; de vrije ruimte mag overal daartussen liggen. Het vakwerk moet beide metalen " +
+            "gebruiken: staal DC01 en aluminium 1050A. Elke staaf is één strook van hoogstens 50 cm.",
+        ["Height of the heating element centre 930 mm: measured from figure 5 (not to scale)."] =
+            "Hoogte van het midden van het warmte-element 930 mm: gemeten uit figuur 5 (niet op schaal).",
+        ["The heating element lies INSIDE the truss (booklet: 'In het dakspant zit een ruimte waar een warmte element " +
+         "in geplaatst kan worden'): bottom chord between the free space (700 mm) and the tube (805 mm), top chord " +
+         "over it, an open panel of 250 + 2 x 20 mm around it; the weight acts on the two bottom chord nodes beside the tube."] =
+            "Het warmte-element ligt IN het vakwerk (boekje: 'In het dakspant zit een ruimte waar een warmte element in geplaatst kan " +
+            "worden'): onderrand tussen de vrije ruimte (700 mm) en de buis (805 mm), bovenrand erover, een open vak van 250 + 2 x 20 mm " +
+            "eromheen; het gewicht werkt op de twee onderrandknopen naast de buis.",
+        ["Supports only on the outer bolts, 52.5 mm from each pallet edge (one per side). The free space is 900 mm wide " +
+         "and may lie anywhere between the bolts: the walls beside it share 195 mm (both 97.5, or one 0 and the other 195)."] =
+            "Opleggingen alleen op de buitenste bouten, 52,5 mm van elke palletrand (één per kant). De vrije ruimte is 900 mm breed " +
+            "en mag overal tussen de bouten liggen: de wanden ernaast delen 195 mm (beide 97,5, of de een 0 en de ander 195).",
+        ["Lightest possible roof structure (preferably 3D pyramid shapes) resting on the ground on two sides, with " +
+         "a cantilever on one side where 70 kg hangs from a carabiner. Free spaces 700 x 700 and 300 x 700 mm, " +
+         "at most 400 mm above the free space."] =
+            "Zo licht mogelijke dakconstructie (bij voorkeur 3D-piramidevormen) die aan twee kanten op de grond rust, met aan één kant " +
+            "een uitkraging waar 70 kg aan een karabiner hangt. Vrije ruimtes 700 x 700 en 300 x 700 mm, hoogstens 400 mm boven de vrije ruimte.",
+        ["Position of the free spaces and the second base plate: assumed from figure 7 (not to scale, the sizes " +
+         "250 + 700 + 300 do not fit together on 1200 mm)."] =
+            "Plaats van de vrije ruimtes en de tweede grondplaat: aangenomen uit figuur 7 (niet op schaal, de maten 250 + 700 + 300 " +
+            "passen samen niet op 1200 mm).",
+        ["Load point (carabiner) 50 mm from the end of the cantilever, above the 300 mm space."] =
+            "Lastpunt (karabiner) 50 mm van het eind van de uitkraging, boven de ruimte van 300 mm.",
+        ["Lightest possible quay crane that lifts 70 kg (static) over the water. The ground is the ballast; the " +
+         "base plate (M10 in 250 x 250 mm) ends at 'the water'. Under the load a rotationally symmetric " +
+         "shape must hang free."] =
+            "Zo licht mogelijke kadekraan die 70 kg (statisch) boven het water tilt. De grond is de ballast; de grondplaat " +
+            "(M10 in 250 x 250 mm) eindigt bij 'het water'. Onder de last moet een rotatiesymmetrische vorm vrij hangen.",
+        ["Figure 3 (Mammoet build space) is not in the booklet text: reach 500 mm beyond the " +
+         "quay, hook at least 400 mm high, free space 300 mm wide under the hook and maximum height 1000 mm " +
+         "are ASSUMPTIONS. Measure the test rig in the workshop."] =
+            "Figuur 3 (bouwruimte Mammoet) staat niet in de tekst van het boekje: een reikwijdte van 500 mm voorbij de kade, de haak " +
+            "minstens 400 mm hoog, een vrije ruimte van 300 mm breed onder de haak en een maximale hoogte van 1000 mm zijn AANNAMES. " +
+            "Meet de proefopstelling in de werkplaats op.",
+        // ribbon and panel tooltips
+        ["Only the members needed for a stable, statically determinate truss"] = "Alleen de staven die nodig zijn voor een stabiel, statisch bepaald vakwerk",
+        ["Make the model symmetric about the axis (adds the missing mirror nodes and members)"] =
+            "Maak het model symmetrisch om de as (voegt de ontbrekende spiegelknopen en -staven toe)",
+        ["Set the x position of the symmetry axis"] = "Stel de x-positie van de symmetrieas in",
+        ["Rename nodes logically (S = support, T = top, B = bottom), left to right"] =
+            "Knopen logisch hernoemen (S = oplegging, T = boven, B = onder), van links naar rechts",
+        ["Rename nodes logically: S = support, T = top chord, B = bottom chord"] = "Knopen logisch hernoemen: S = oplegging, T = bovenrand, B = onderrand",
+        ["Add a node by coordinates"] = "Voeg een knoop toe met coördinaten", ["Add a member between two nodes"] = "Voeg een staaf toe tussen twee knopen",
+        ["Title of the model"] = "Titel van het model", ["Warren, Pratt, Howe, K-truss, Fink, arch ..."] = "Warren, Pratt, Howe, K-vakwerk, Fink, boog ...",
+        ["Turn the 2D truss into a 3D model: trusses side by side with purlins and bracing"] =
+            "Maak van het 2D-vakwerk een 3D-model: spanten naast elkaar met gordingen en windverband",
+        ["Back to the start screen (templates, simulations, recent files)"] = "Terug naar het startscherm (sjablonen, simulaties, recente bestanden)",
+        ["Test the KUBO / Octatube / Mammoet trusses with different profiles"] = "Test de vakwerken van KUBO / Octatube / Mammoet met andere profielen",
+        ["Check the model against the project requirements"] = "Toets het model aan de eisen van het project",
+        ["Enter the dimensions of the test rig (mm)"] = "Vul de maten van de proefopstelling in (mm)",
+        ["Find the lightest profile for every member (steel and aluminium, all shapes)"] =
+            "Zoek voor elke staaf het lichtste profiel (staal en aluminium, alle vormen)",
+        ["Give every member the same profile"] = "Geef elke staaf hetzelfde profiel",
+        ["Strips on the sheets (nesting) and cutting list"] = "Stroken op de platen (nesting) en snijlijst",
         // ribbon tabs and groups
         ["Design"] = "Ontwerp", ["Analysis"] = "Berekenen", ["Optimize"] = "Optimaliseren", ["View"] = "Beeld", ["Report"] = "Rapport", ["Settings"] = "Instellingen",
         ["FILE"] = "BESTAND", ["DRAW"] = "TEKENEN", ["DRAWING AIDS"] = "TEKENHULP", ["EDIT"] = "BEWERKEN", ["MODEL"] = "MODEL", ["ANALYSIS"] = "BEREKENING",

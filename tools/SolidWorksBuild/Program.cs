@@ -21,6 +21,7 @@ Console.WriteLine($"{m.Members.Count} members, {m.Stacks.Count} bolts M{m.Bolt.D
 
 var sw = SolidWorksBuilder.Connect();
 var sb = new SolidWorksBuilder(sw, t, m, args[1], t.Title, s => Console.WriteLine(DateTime.Now.ToString("HH:mm:ss ") + s));
+if (args.Length > 3 && args[2] == "probetb") { sb.ProbeTitel(args[3]); return 0; }
 if (args.Length > 2 && args[2] == "probe") { sb.ProbeBalloons(Path.Combine(args[1], VwpNaam(t.Title) + ".SLDDRW")); return 0; }
 static string VwpNaam(string s) { foreach (var c in Path.GetInvalidFileNameChars()) s = s.Replace(c, '_'); return string.IsNullOrWhiteSpace(s) ? "Spant" : s.Trim(); }
 var t0 = DateTime.Now;
