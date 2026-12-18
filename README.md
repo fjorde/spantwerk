@@ -18,19 +18,24 @@ rekenen in gecompileerde code. Projectbestanden (.vwp) zijn uitwisselbaar met de
 | Projectsjablonen KUBO / Octatube / Mammoet met eisen, eisencontrole, maten aanpassen | getest tegen Python |
 | 2D naar 3D (spanten met gordingen en windverband) | getest tegen Python |
 | Opslaan als SolidWorks: STEP met de profielen als volumes (buis met echte cilinders) + macro met hartlijnen | getest tegen Python |
-| **Rekenverslag** (webpagina met tekening, reacties, krachten, profielen, eisen; afdrukken als PDF) en **stuklijst** (CSV) | |
+| **Toetsoverzicht** in een eigen venster (Berekenen > Checks): staven, staafeinden, verlengingen, knoopplaten, knoopbouten, doorbuiging met boutspeling, stabiliteit en werkplaats (boutbreedte, staaflengte); tabel kopiëren naar Excel | |
+| **Stabiliteit**: knikvormen en αcr, tweede orde met imperfectie; na F6 automatisch getoetst, met aanbod om te verstijven | |
+| **Testdag** (bezwijklast als bandbreedte over 200 gebouwde exemplaren, doorbuiging met boutspeling, eisen), **handberekening** per staaf met **Ritter-controle**, **eigenfrequenties** | |
+| **Rekenverslag** (webpagina met tekening, reacties, krachten, profielen, toetsoverzicht, handberekening, Ritter, eigenfrequenties, stabiliteit, eisen; afdrukken als PDF) en **stuklijst** (CSV) | |
+| **Bouwen in SolidWorks** (Rapport > Build in SolidWorks): gebout model met hoeken, bouten en mates, controles, stuklijst en werkplaatstekeningen; alleen op een pc met SolidWorks | |
 | Lint met tabbladen Vakwerk / Berekenen / Beeld / Rapport, eigenschappenpaneel, ongedaan maken | |
 | Logo, programmapictogram en installer (Inno Setup) | |
 
 ## Nog niet overgezet uit de Python-versie
 
-Gebruik daarvoor voorlopig VakwerkFBD 3.3 (zelfde .vwp-bestanden):
+Al overgezet (zie de tabel en de knoppen): testdagvoorspelling, robuustheid en simulatielab op alle kernen, knipplan en staal/alu-verdeling, lastgevallen (EN 1990), eigen gewicht, eigenfrequenties, raamwerkanalyse (N + M), handberekening per staaf, Ritter-controle, logische namen, rekenverslag (afdrukken als PDF), werktekeningen via Build in SolidWorks.
 
-1. **Testdag-toets** (bouten M4/M5, knoopplaten, boutspeling, doorzakking 80 mm, voorspelde bezwijklast) en daarna de **simulaties** (ideale opstelling, op alle processorkernen) - volgende fase
-2. Knipplan (stroken op de platen 1000 x 500), staal/alu-verdeling over twee platen, werktekeningen A3, assemblagehandleiding, meetplan
-3. Lastgevallen en combinaties (EN 1990), eigen gewicht, eigenfrequenties, interne krachten N/V/M
-4. Volledig PDF-rapport met handberekening per staaf, statica-controle (Ritter), logische namen
-5. Lesstof "Zo wordt er gerekend", oefenen voor de toets, rondleiding, testresultaat en trekproef
+Nog niet, gebruik daarvoor voorlopig VakwerkFBD 3.3 (zelfde .vwp-bestanden):
+
+1. Assemblagehandleiding en meetplan
+2. Werktekeningen A3 zonder SolidWorks
+3. Lesstof "Zo wordt er gerekend" (uitgebreid), oefenen voor de toets, rondleiding
+4. Testresultaat invoeren en vergelijken met de voorspelling, eigen trekproef als materiaalwaarde
 
 ## Bouwen en installeren
 
@@ -48,7 +53,9 @@ Gebruik daarvoor voorlopig VakwerkFBD 3.3 (zelfde .vwp-bestanden):
 | Oplossen | F5 (automatisch de juiste methode), Shift+F5 stijfheidsmethode |
 | Profielen kiezen | F6 of Berekenen > Profielen kiezen: materiaal en profielsoort kiezen |
 | 2D / 3D | F3; Beeld > Profielen in 3D, Kleur naar materiaal |
-| Rapport | Rapport > Rekenverslag (opent in de browser; Ctrl+P = PDF), Stuklijst, SolidWorks |
+| Toetsen | Berekenen > Checks (alle toetsen per groep), Berekenen > Stabiliteit |
+| Instellingen | Berekenen > Instellingen: veiligheidsfactor, boutmaat en boutklasse (8.8 / 10.9), knoopmarge, knoopplaten |
+| Rapport | Rapport > Rekenverslag (opent in de browser; Ctrl+P = PDF), Stuklijst, SolidWorks, Build in SolidWorks |
 | Zoomen / schuiven | wieltje / rechter- of middelste muisknop |
 | Ongedaan / opnieuw | Ctrl+Z / Ctrl+Y |
 

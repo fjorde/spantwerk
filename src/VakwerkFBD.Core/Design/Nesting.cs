@@ -132,7 +132,8 @@ public static class Nesting
                 double zijde = Math.Ceiling(Math.Sqrt(k * connections.GussetAreaPerEnd) / 5) * 5;
                 uit.Add(new CutPiece($"G-{n}", n, "gusset plate", "plate", alu, zijde, zijde, false));
             }
-            var (tw, tl) = Manufacture.TabSize(connections, connections.GussetThickness);
+            // tab width as in the mass estimate and the 3D view: at the sheet thickness that exists for the plate metal
+            var (tw, tl) = Manufacture.TabSize(connections, GussetCheck.Thickness(connections, alu ? Optimizer.Aluminium : Optimizer.Steel));
             foreach (var m in t.Members.Where(m => Manufacture.NeedsTabs(t, m)))
             {
                 string lab = labels.TryGetValue(m, out var l) ? l : m.ToString();

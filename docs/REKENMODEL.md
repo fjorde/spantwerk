@@ -14,7 +14,7 @@ Inhoud
 6. Boutverbindingen aan de staafeinden
 7. Knoopplaten
 8. De knoopbout (gestapelde verbinding)
-9. Lassen van lange staven (stuikverbinding)
+9. Verlengen van lange staven (geboute verlenging)
 10. Vervorming: doorbuiging, verbindingsstijfheid en boutslip
 11. Raamwerkanalyse: normaalkracht met buiging
 12. Stabiliteit van het hele spant
@@ -165,7 +165,7 @@ Toets             : |N_Ed| ≤ N_Rd    (unity check  UC = |N_Ed| / N_Rd ≤ 1)
   λ_staaf = (N_Rd − sign(N_last) · N_eigen) / |N_last|
   ```
   - N_last is de kracht door de testlast, N_eigen die door het eigen gewicht.
-  - N_Rd is de kleinste van staaf, bouten, las en knoopplaat, in de richting waarin de last de staaf belast.
+  - N_Rd is de kleinste van staaf, bouten, verlenging en knoopplaat, in de richting waarin de last de staaf belast.
 - **Bezwijklast** = testlast × min λ_staaf.
 - **Toelaatbare last** = bezwijklast / SF.
 - **Rendement** (de wedstrijdscore) = bezwijklast / eigen massa.
@@ -359,6 +359,24 @@ Spantwerk toetst toch, maar meldt het wanneer de tabel buiten zijn bereik wordt 
 
 Bij M5 en 1 mm plaat is de stuik in het zachte aluminium bijna altijd maatgevend, niet de bout.
 
+### Werkplaatsregels: past de bout en is de staaf lang genoeg?
+
+Bestand: `Design/Manufacture.cs`. Dit zijn geen sterktetoetsen, maar maakbaarheidsregels. Ze staan in het toetsoverzicht als groep "Werkplaats" (Workshop) en per staaf in het eigenschappenpaneel; de optimalisator kiest alleen profielen die eraan voldoen.
+
+- **Vlakke breedte voor de bout.** Het gat (d0 = d + speling) moet aan beide kanten een randafstand e2 ≥ 1,2 d0 hebben (EN 1993-1-8 tabel 3.3), en de ring moet passen:
+
+  ```
+  b_nodig = max( 2 · 1,2 · d0 ; ringdiameter )       (M5: d0 = 5,5 mm → 13,2 mm)
+  b_vlak  = h − t (hoek, 2L) ;  h − 2t (U, 2U) ;  max(h, b) − 2t (koker) ;  h (strip)
+  ```
+
+  Een hoek 12x12x1 heeft 11 mm vlak en is te smal voor M5; 15x15x1,5 (13,5 mm) past. EN 1993-1-3 tabel 8.4 vraagt voor dunne plaat zelfs e2 ≥ 1,5 d0 (16,5 mm vlak bij M5); dat staat als opmerking bij de boutverbinding.
+- **Staaflengte.** Aan beide einden moet de boutgroep passen (eindafstand e1, steek p1 = max(2,2 d0 ; 3 d)), plus vrije ruimte bij de knoop zodat de staven elkaar niet raken (8 + 2,5 mm per staaf in de knoop), en één steek ertussen:
+
+  ```
+  L_min = vrij_A + vrij_B + 2 · (e1 + (n − 1) · p1) + p1
+  ```
+
 ---
 
 ## 7. Knoopplaten
@@ -396,23 +414,23 @@ Niet meegenomen: buiging van de bout over een hoge stapel. Daarom is een lage st
 
 ---
 
-## 9. Lassen van lange staven (stuikverbinding)
+## 9. Verlengen van lange staven (geboute verlenging)
 
 Bestand: `Design/Splice.cs`.
 
 Een staaf die langer is dan één strook van de plaat, wordt uit delen gemaakt. Het boekje staat alleen stroken van maximaal plaatlengte toe; bij KUBO is dat 500 mm.
 
 - De delen zijn zo lang mogelijk.
-- Het korte deel komt aan het einde, zodat de las bij een knoop zit. Daar buigt een drukstaaf het minst.
-- Elke las heeft een vlakke lasplaat, met dezelfde bouten aan weerszijden.
+- Het korte deel komt aan het einde, zodat de verlenging bij een knoop zit. Daar buigt een drukstaaf het minst.
+- Elke verlenging is een vlakke verlengplaat over de naad, met dezelfde bouten aan weerszijden. Er wordt niet gelast; in de code heet dit een "splice".
 
 ```
 Capaciteit = min( bouten: n · min(afschuiving, stuik) ;
-                  lasplaat vloeien: b · t · fy ;
-                  lasplaat netto: 0,9 (b − d0) t fu / γM2 )
+                  verlengplaat vloeien: b · t · fy ;
+                  verlengplaat netto: 0,9 (b − d0) t fu / γM2 )
 ```
 
-Voor KUBO geldt de projectregel "geen lassen". Spantwerk meldt dan dat er een knoop moet bijkomen.
+Voor KUBO geldt de projectregel dat een staaf uit één strook bestaat (in het boekje "geen lassen"). Is een staaf langer dan één strook, dan meldt Spantwerk dat er een knoop moet bijkomen.
 
 ---
 
@@ -555,20 +573,22 @@ Als er geen globale vorm is, is er ook geen scheefstand. De staven worden dan al
   - per staaf de tweede-orde-utilisatie;
   - dit gebeurt tot 200 staven.
 - **Monte Carlo (paragraaf 16):** elke gebouwde kopie wordt begrensd op de globale knik, λ_cr · E-factor van de kopie.
-- **Ontwerpgenerator:** ontwerpen met αcr,globaal ≤ 1 worden afgekeurd.
+- **Ontwerpgenerator:** ontwerpen met αcr,globaal ≤ 1 worden afgekeurd. De lijst in het Simulatielab toont αcr per ontwerp.
+- **Optimaliseren (F6):** na het kiezen van de lichtste profielen wordt het hele spant op stabiliteit getoetst (tot 200 staven). Voldoet het niet, dan biedt Spantwerk aan om met `Optimizer.Stabilize` de staven in de knikvorm stijver te maken.
+- **Rekenverslag:** het hoofdstuk "Check overview" bevat de stabiliteit als de stabiliteitsanalyse gedraaid is.
 
 Voor deze snelle controles rekent Spantwerk met één element per staaf (`AlphaCrGlobal`, nsub = 1). Dat geeft de globale vormen binnen enkele procenten, bijvoorbeeld Octatube 2D: 2,79 tegen 2,63.
 
 ### Bevindingen
 
-De optimalisator (F6) kijkt nog niet naar de stabiliteit. Daardoor kunnen lichte ontwerpen een lage αcr hebben:
+Alleen op sterkte per staaf geoptimaliseerd kunnen lichte ontwerpen een lage αcr hebben:
 
 | Ontwerp | αcr |
 |---|---|
 | KUBO 3D | 1,45 |
 | Octatube 3D | 0,21 |
 
-`Optimizer.Stabilize` (gebruikt in het Simulatielab) verstijft zulke ontwerpen met halfstijve knopen; F6 roept het nog niet aan.
+`Optimizer.Stabilize` verstijft zulke ontwerpen met halfstijve knopen. Het Simulatielab gebruikt het voor de beste ontwerpen, en F6 biedt het aan als de stabiliteitstoets niet voldoet.
 
 ---
 
@@ -668,7 +688,7 @@ De rekenwaarde gaat uit van exacte maten en minimale sterktes. Een door studente
 
 ### Per kopie
 
-1. **Zwakste schakel:** staven, bouten aan de staafeinden, lassen, knoopplaten en (zonder knoopplaten, in 2D) de knoopbout. Voor de knoopbout geldt λ = (q − u_eigen) / u_last, aan de veilige kant.
+1. **Zwakste schakel:** staven, bouten aan de staafeinden, verlengingen, knoopplaten en (zonder knoopplaten, in 2D) de knoopbout. Voor de knoopbout geldt λ = (q − u_eigen) / u_last, aan de veilige kant.
 2. **Bezwijkvolgorde:** een bezweken staaf gaat eruit (zonder reststerkte) en het vakwerk wordt opnieuw opgelost, totdat het een mechanisme is. Bij een statisch bepaald vakwerk is de instortlast gelijk aan de eerste bezwijklast. Een bezweken knoopbout beëindigt de reeks.
 3. **Globale knik:** de bezwijklast wordt begrensd op λ_cr = αcr,globaal · γ · (E van de kopie / E nominaal). Staven die tussen knopen uitknikken zitten al in de staaftoets, dus alleen een globale vorm telt.
 
