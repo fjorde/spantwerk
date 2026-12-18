@@ -721,6 +721,26 @@ Alles wat op de testdag telt, op één plek, zonder veiligheidsfactor (wat de pr
 - **αcr van het hele spant**, met een melding onder 3 en onder 1.
 - **De eisen uit het boekje**, met P5 en de doorbuiging met slip ingevuld.
 
+### 17.1 Eigen trekproef en testresultaat
+
+Bestand: `Design/TestRecord.cs`, opgeslagen in het .vwp-bestand onder `testdag`.
+
+- **Trekproef:** per proefstuk dikte t, breedte b, F_max en eventueel F_y. Dan is f_u = F_max / (t·b) en f_y = F_y / (t·b).
+- **Sterkte in de Monte Carlo:** de verhouding tot de aangenomen waarde (f_y als elk proefstuk F_y heeft, anders f_u) vervangt per metaal het gemiddelde van de sterkte. Met twee of meer proefstukken vervangt de gemeten spreiding ook de aangenomen spreiding, met een ondergrens van 3 %.
+- **Vergelijking na de test:**
+  - de bezwijklast ligt binnen de bandbreedte als hij tussen 0,95·P5 en 1,25·max(P50, P50 instorten) ligt;
+  - de plek van bezwijken wordt vergeleken met de vaakste zwakke plek;
+  - de gemeten doorzakking ligt binnen de verwachting als hij tussen 0,8 × elastisch en 1,2 × de grootste berekende waarde (alle slip, of met verbindingsstijfheid) ligt.
+
+### 17.2 Montagehandleiding en meetplan
+
+Bestand: `Design/AssemblyGuide.cs`.
+
+- **Volgorde:** eerst de lange staven verlengen. Daarna per spantvlak de onderrand, de wandstaven van links naar rechts en de bovenrand. Rand en wand worden gevonden zoals bij de namen (in 3D per vlak als 2D-spant). In 3D komen daarna de dwarsstaven en het verband.
+- **Knoopkaarten:** in het geboute model (2D, hoeken en strips, zonder knoopplaten) de lagen op de bout van onder naar boven, met de vulringen, uit `BoltedAssembly`.
+- **Controlematen:** overspanning, totale maten en de diagonalen van de buitenste vakken, met een tolerantie van ± 1 mm.
+- **Laststappen:** 0, 25, 50, 75 en 100 % van de eislast. De elastische doorzakking groeit lineair met de last. De slip (half of geheel) komt er vanaf de eerste stap in zijn geheel bij, omdat de bouten al bij een kleine last gaan dragen.
+
 ---
 
 ## 18. Materiaalkeuze (Ashby)
