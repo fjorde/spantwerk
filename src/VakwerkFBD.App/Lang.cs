@@ -33,6 +33,15 @@ public static class Lang
 
     static readonly (string, string)[] Zinsdelen =
     {
+        ("bearing in the plate", "stuik in de plaat"), ("plate around the hole", "plaat rond het gat"), ("tear-out", "uitscheuren"), ("yield of ", "vloeien over "),
+        ("buckling over ", "knik over "), ("buckling, model length", "knik, modellengte"), ("second order N + M", "tweede orde N + M"),
+        ("αcr: load factor to elastic buckling", "αcr: lastfactor tot elastische knik"), ("whole truss", "heel vakwerk"), ("with bolt slip (elastic ", "met boutspeling (elastisch "),
+        (" splice(s)", " verlenging(en)"), ("no profile", "geen profiel"), ("net section", "netto doorsnede"),
+        ("Node bolts: not checked separately with gusset plates (each member end has its own bolts).", "Knoopbouten: niet apart getoetst met knoopplaten (elk staafeinde heeft eigen bouten)."),
+        ("Node bolts: only for 2D trusses (the bolted model is 2D).", "Knoopbouten: alleen voor 2D-vakwerken (het boutmodel is 2D)."),
+        ("Node bolts: not checked: ", "Knoopbouten: niet getoetst: "), ("Stability: second order did not run: ", "Stabiliteit: tweede orde niet uitgevoerd: "),
+        ("Stability: not in this overview for ", "Stabiliteit: niet in dit overzicht bij "), (" members (it takes minutes); run the stability check separately.", " staven (dat duurt minuten); voer de stabiliteitstoets apart uit."),
+        ("Deflection: ", "Doorbuiging: "), ("Stability: ", "Stabiliteit: "),
         ("no member passes through the free space", "geen staaf door de vrij te houden ruimte"),
         (", free space at ", ", vrije ruimte op "), ("; it does not fit anywhere between the bolts either", "; hij past ook nergens tussen de bouten"),
         (", tower legs on the bolts (", ", torenpoten op de bouten ("), ("walls ", "wanden "), ("outer bolt left", "buitenste bout links"),
