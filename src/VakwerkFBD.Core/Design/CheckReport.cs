@@ -46,14 +46,16 @@ public sealed class CheckReportResult
 /// <item><see cref="Deflection"/>: the deflection with bolt slip (bolt centred in its hole) against the limit (BoltSlip);</item>
 /// <item><see cref="StabilityGroup"/>: αcr of the whole truss under the design load and the second-order member check with the sway
 /// imperfection (StabilityCheck, semi-rigid joints unless asked otherwise, at most StabilityMaxMembers members). A design can pass every member check and still sway.</item>
+/// <item><see cref="Workshop"/>: can it be built (Manufacture), for sheet profiles: the flat face takes the hole with e2 = 1.2 d0 on both sides and the
+/// washer (demand = width needed, capacity = flat width), and the member is long enough for the bolt groups at both ends and the node clearance.</item>
 /// </list>
 /// Forces are those of <see cref="DesignCheck.Run"/> (load × dynamic factor + self-weight); the demand includes the safety factor.</summary>
 public static class CheckReport
 {
     public const string Member = "Member", MemberEnd = "Member end", SpliceGroup = "Splice", Gusset = "Gusset plate",
-                        NodeBolt = "Node bolt", Deflection = "Deflection", StabilityGroup = "Stability";
+                        NodeBolt = "Node bolt", Deflection = "Deflection", StabilityGroup = "Stability", Workshop = "Workshop";
 
-    public static readonly string[] Groups = { Member, MemberEnd, SpliceGroup, Gusset, NodeBolt, Deflection, StabilityGroup };
+    public static readonly string[] Groups = { Member, MemberEnd, SpliceGroup, Gusset, NodeBolt, Deflection, StabilityGroup, Workshop };
 
     /// <summary>Above this many members the stability check is left out of the overview; the stability window runs it on its own.
     /// KUBO 3D (144 members) takes about 1.5 s since the subspace solver (it was about 2 minutes).</summary>
@@ -83,6 +85,15 @@ public static class CheckReport
             rows.Add(new CheckRow(Member, me.Label, me.Check.Maatgevend, NEd, me.Check.Cap, "kN", "EN 1993-1-1 / EN 1993-1-3 / EN 1999-1-1"));
             if (me.Connection is { } con)
                 rows.Add(new CheckRow(MemberEnd, me.Label, con.Mode, NEd, con.Capacity, "kN", con.Rule) { Notes = con.Notes });
+            if (me.Profile.Project)
+            {
+                double face = Manufacture.BoltFace(me.Profile);
+                if (!double.IsInfinity(face))
+                    rows.Add(new CheckRow(Workshop, me.Label, $"flat face for M{c.BoltDiameter}", Manufacture.MinBoltFace(c), face, "mm",
+                                          "EN 1993-1-8 table 3.3: e2 ≥ 1.2 d0 on both sides of the hole, washer"));
+                rows.Add(new CheckRow(Workshop, me.Label, "length for the bolt groups", Manufacture.MinLength(t, me.Member, c), t.Length(me.Member) * 1000, "mm",
+                                      "end distance e1, pitch p1 (EN 1993-1-8 table 3.3) and node clearance at both ends"));
+            }
             if (me.Splice is not null && me.UtilSplice > 0)
                 rows.Add(new CheckRow(SpliceGroup, me.Label, $"{me.Splice.Splices} splice(s)", NEd, NEd / me.UtilSplice, "kN", "EN 1993-1-8"));
             if (plateMat is not null && me.Profile.Project)

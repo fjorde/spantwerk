@@ -58,4 +58,32 @@ public class CheckReportTests
             Assert.Equal(worst, me.UtilGusset, 9);
         }
     }
+
+    [Fact]
+    public void Workshop_rows_flag_an_angle_too_narrow_for_M5_and_a_member_too_short_for_its_bolts()
+    {
+        var a = new AnalysisSettings();                               // M5, hole 5.5 mm: flat face needs 2 × 1.2 × 5.5 = 13.2 mm
+        var t = Driehoek();
+        var ok = CheckReport.Run(t, Optimizer.Steel, a);
+        var faces = ok.Group(CheckReport.Workshop).Where(x => x.Check.StartsWith("flat face")).ToList();
+        Assert.Equal(5, faces.Count);
+        Assert.All(faces, x => { Assert.Equal(13.2, x.Demand, 6); Assert.Equal(13.5, x.Capacity, 6); Assert.True(x.Ok); });
+        Assert.Equal(5, ok.Group(CheckReport.Workshop).Count(x => x.Check.StartsWith("length")));
+
+        foreach (var m in t.Members) t.Profiles[m] = "ST hoek 12x12x1";      // flat 11 mm
+        var smal = CheckReport.Run(t, Optimizer.Steel, a);
+        Assert.All(smal.Group(CheckReport.Workshop).Where(x => x.Check.StartsWith("flat face")), x => Assert.False(x.Ok));
+        Assert.False(smal.Ok);
+
+        // a 3 mm member cannot take a bolt group at both ends
+        var k = new Truss(2);
+        k.AddNode("A", 0, 0); k.AddNode("B", 0.003, 0); k.AddNode("C", 0.0015, 0.2);
+        foreach (var (p, q) in new[] { ("A", "B"), ("A", "C"), ("B", "C") }) k.AddMember(p, q);
+        k.AddSupport("A", "scharnier"); k.AddSupport("B", "rol-horizontaal");
+        k.Loads["C"] = new Vec3(0, -0.1, 0);
+        foreach (var m in k.Members) k.Profiles[m] = "ST hoek 15x15x1.5";
+        var kort = CheckReport.Run(k, Optimizer.Steel, a, stability: null);
+        var rij = Assert.Single(kort.Group(CheckReport.Workshop), x => x.Check.StartsWith("length") && !x.Ok);
+        Assert.Equal(3.0, rij.Capacity, 6);
+    }
 }
