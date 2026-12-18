@@ -217,6 +217,56 @@ public partial class MainWindow
                 if (cr.Notes.Count > 0) sb.Append("<p class='sub'>Not checked or simplified: " + string.Join(" ", cr.Notes.Select(H)) + "</p>");
             }
         }
+        if (d is { AllProfiles: true })
+        {
+            // hand calculation of the most used members (the same numbers as the program)
+            var zwaarst = d.Members.Where(x => x.HasProfile).OrderByDescending(x => x.Util).Take(3).ToList();
+            if (zwaarst.Count > 0)
+            {
+                sb.Append($"<h2>{hfd++}. Hand calculation</h2><p class='sub'>The member check of the {zwaarst.Count} most used members written out with the real numbers " +
+                          "(Analysis > Hand calculation shows any member).</p>");
+                foreach (var x in zwaarst)
+                {
+                    sb.Append($"<h3>{H(x.Label)} ({H(x.Member.A)}-{H(x.Member.B)}), use {G(x.Util * 100, "0")} %</h3><table><tr><th>Step</th><th style='text-align:left'>Formula</th><th style='text-align:left'>Result</th></tr>");
+                    foreach (var st in HandCalc.Member(x, _as, _t))
+                        sb.Append($"<tr><td>{H(st.Title)}</td><td style='text-align:left;font-family:Consolas,monospace'>{H(st.Formula)}</td><td style='text-align:left'>{H(st.Result)}</td></tr>");
+                    sb.Append("</table>");
+                }
+            }
+        }
+        if (_t.Dim == 2 && _r is not null)
+        {
+            // statics check with the method of sections: every member force that a cut can give, against the solver
+            List<RitterCut>? cuts = null;
+            try { cuts = Ritter.CheckAll(_t, _r); } catch (InvalidOperationException) { }
+            if (cuts is { Count: > 0 })
+            {
+                int gelijk = cuts.Count(x => x.Difference <= 1e-6 + 1e-6 * Math.Abs(x.SolverN));
+                sb.Append($"<h2>{hfd++}. Statics check (method of sections, Ritter)</h2><p>{cuts.Count} of {_t.Members.Count} members checked with a cut through three members " +
+                          $"(moment equilibrium of one part about the point where the other two meet: N = ΣM / a); " +
+                          (gelijk == cuts.Count ? "<span class='ok'>all agree with the stiffness method.</span>" : $"<span class='nok'>{cuts.Count - gelijk} differ from the solver.</span>") + "</p>");
+                sb.Append("<table><tr><th>Member</th><th style='text-align:left'>Cut</th><th>Method</th><th>Arm [mm]</th><th>ΣM [kNm]</th><th>N cut [kN]</th><th>N solver [kN]</th></tr>");
+                foreach (var x in cuts.OrderBy(x => _labels.TryGetValue(x.Member, out var l) ? l : "", StringComparer.Ordinal))
+                {
+                    string Lb(Member m) => _labels.TryGetValue(m, out var l) ? l : m.ToString();
+                    sb.Append($"<tr><td>{H(Lb(x.Member))}</td><td style='text-align:left'>{H(string.Join(", ", x.Cut.Select(Lb)))}</td><td>{H(x.Method)}</td><td>{G(x.Arm * 1000, "0.0")}</td>" +
+                              $"<td>{G(x.MomentExt, "0.0000")}</td><td>{G(x.N)}</td><td>{G(x.SolverN)}</td></tr>");
+                }
+                sb.Append("</table>");
+            }
+        }
+        if (_t.Members.Count > 0)
+        {
+            ModalResult? mr = null;
+            try { mr = Modal.Run(_t, _mat, _as, 4, true); } catch (InvalidOperationException) { }
+            if (mr is { Modes.Count: > 0 })
+            {
+                sb.Append($"<h2>{hfd++}. Natural frequencies</h2><p class='sub'>Pin-jointed truss with lumped masses (half of each member at its nodes, bolts and plates, the test load at its node), " +
+                          $"vibrating mass {G(mr.MassKg, "0.000")} kg. A low first frequency means a swinging or bumped load can make the structure vibrate.</p><table><tr><th>Mode</th><th>f [Hz]</th><th>Moves most at</th></tr>");
+                foreach (var m in mr.Modes) sb.Append($"<tr><td>{m.Number}</td><td>{G(m.FrequencyHz, "0.00")}</td><td>{H(m.MaxNode)}</td></tr>");
+                sb.Append("</table>");
+            }
+        }
         if (_frame is not null && d is { AllProfiles: true })
         {
             // the frame analysis the user ran last, redone on the current model

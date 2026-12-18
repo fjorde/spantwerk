@@ -87,6 +87,7 @@ public partial class MainWindow
                 Stijl.Knop(Stijl.IStaaf, "Frame\nanalysis", "Members as beams: bending from self-weight and stiff joints (hinged, bolt groups or rigid); N + M check per member", DlgFrame),
                 Stijl.Knop(Stijl.ILab, "Stability", "Buckling modes and αcr, buckling lengths from the model, second-order (P-Δ) check with imperfections", DlgStabiliteit),
                 Stijl.Knop(Stijl.IEis, "Checks", "All checks of the design in one overview: members, member ends, splices, gusset plates, node bolts, deflection with bolt slip and stability", DlgToetsen),
+                Stijl.Knop(Stijl.IRekenen, "Hand\ncalculation", "The member check written out step by step with the real numbers, and the statics check with the method of sections (Ritter)", DlgHandberekening),
                 Stijl.Knop(Stijl.IInfo, "Model\ncheck", "Statically determinate? Loose nodes? (m + r - 2n)", Modelcontrole)),
             Stijl.Groep("Loads & safety",
                 Stijl.Knop(Stijl.IInstel, "Settings", "Safety factor, dynamic factor, self-weight, deflection limit, bolts", DlgInstellingen),
@@ -96,7 +97,9 @@ public partial class MainWindow
                 Stijl.Knop(Stijl.ITabel, "By\nhand", "Deflection worked out by hand: superposition of the loads and the unit-load method (δ = Σ N·n·L / EA), with the share of every member", DlgDoorbuiging),
                 Stijl.Keuze("Scale", SchaalKeuzes, "Auto", ZetSchaal, "How much the deformation is exaggerated", 92)),
             Stijl.Groep("Robustness",
-                Stijl.Knop(Stijl.ILab, "Robustness\ncheck", "Build the design many times with realistic deviations (material, thickness, crooked strips, imperfect joints) and see the spread of the failure load and the weak spots", RobuustCheck)),
+                Stijl.Knop(Stijl.ILab, "Robustness\ncheck", "Build the design many times with realistic deviations (material, thickness, crooked strips, imperfect joints) and see the spread of the failure load and the weak spots", RobuustCheck),
+                Stijl.Knop(Stijl.IProject, "Test\nday", "What the test will show: failure load as a range over built copies, deflection with bolt slip against the limit, governing check, αcr and the requirements", DlgTestdag),
+                Stijl.Knop(Stijl.IPlay, "Natural\nfrequencies", "Lowest vibration modes with and without the test load (pin-jointed, lumped masses)", DlgEigenfrequenties)),
             Stijl.Groep("Requirements",
                 Stijl.Knop(Stijl.IEis, "Check\nrequirements", "Check build space, free space, base plates, load point, strip length, load capacity and deflection", EisenToetsen),
                 Stijl.Knop(Stijl.IStaaf, "Edit\ndimensions", "Dimensions of the test rig (mm)", DlgEisenAanpassen)));
@@ -441,6 +444,25 @@ public partial class MainWindow
         });
         w.Closed += (_, _) => { if (w.Result is StabilityResult r) _stabJoints = r.Joints; };
         w.Show();
+    }
+
+    void DlgHandberekening()
+    {
+        if (_t.Members.Count == 0) { _status.Text = Lang.T("Draw a truss first (at least 2 nodes and 1 member)"); return; }
+        if (_r is null) { Oplossen(); if (_r is null) return; }
+        new HandCalcWindow(this, _t.Clone(), _r, _design, _as, _labels, _canvas.SelectedMember).Show();
+    }
+
+    void DlgTestdag()
+    {
+        if (_t.Members.Count == 0) { _status.Text = Lang.T("Draw a truss first (at least 2 nodes and 1 member)"); return; }
+        new TestDayWindow(this, _t, _mat, _as, _os.Sheets).Show();
+    }
+
+    void DlgEigenfrequenties()
+    {
+        if (_t.Members.Count == 0) { _status.Text = Lang.T("Draw a truss first (at least 2 nodes and 1 member)"); return; }
+        new ModalWindow(this, _t, _mat, _as).Show();
     }
 
     void DlgToetsen()
