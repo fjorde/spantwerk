@@ -59,6 +59,9 @@ public partial class MainWindow
 
     static string H(string s) => System.Net.WebUtility.HtmlEncode(s);
 
+    /// <summary>Name of a check; the member check gives its governing failure mode, named as in the profile table.</summary>
+    static string Toetsnaam(CheckRow r) => r.Group == CheckReport.Member ? Tr.Governing(r.Check) : r.Check;
+
     string Svg()
     {
         if (_t.NodeCount == 0) return "";
@@ -178,6 +181,40 @@ public partial class MainWindow
                 var n = Nesting.Nest(stukken, _os.Sheets);
                 sb.Append($"<h3>Sheets</h3><p>{(n.Fits ? "<span class='ok'>Fits on the available sheets.</span>" : "<span class='nok'>Does not fit on the available sheets.</span>")} " +
                           $"Steel strips {G(n.Area(false) / 1e4, "0")} cm², aluminium strips {G(n.Area(true) / 1e4, "0")} cm².</p>");
+            }
+        }
+        if (d is { AllProfiles: true })
+        {
+            // every check in one overview, as in the Checks window (stability only when the stability analysis was run)
+            CheckReportResult? cr = null;
+            try { cr = CheckReport.Run(_t, _mat, _as, _os.Sheets, _stabJoints); } catch (InvalidOperationException) { }
+            if (cr is not null && cr.Rows.Count > 0)
+            {
+                int fout = cr.Rows.Count(x => !x.Ok);
+                sb.Append($"<h2>{hfd++}. Check overview</h2>");
+                sb.Append($"<p>{(fout == 0 ? $"<span class='ok'>All {cr.Rows.Count} checks pass.</span>" : $"<span class='nok'>{fout} of {cr.Rows.Count} checks do not pass.</span>")} " +
+                          "Design value = member force × safety factor (load × dynamic factor + self-weight); use = design value / resistance.</p>");
+                sb.Append("<table><tr><th>Group</th><th>Checks</th><th>Not OK</th><th>Highest use</th><th>Governing</th></tr>");
+                foreach (var g in CheckReport.Groups)
+                {
+                    var rijen = cr.Group(g).ToList();
+                    if (rijen.Count == 0) continue;
+                    var m = rijen[0];
+                    string kl = !m.Ok ? "nok" : m.Util > 0.85 ? "let" : "ok";
+                    sb.Append($"<tr><td>{H(g)}</td><td>{rijen.Count}</td><td>{rijen.Count(x => !x.Ok)}</td><td class='{kl}'>{G(Math.Min(m.Util, 9.99) * 100, "0")} %</td>" +
+                              $"<td style='text-align:left'>{H(m.Item)}: {H(Toetsnaam(m))} ({G(Math.Abs(m.Demand), "0.00")} / {G(m.Capacity, "0.00")} {H(m.Unit)}, {H(m.Rule)})</td></tr>");
+                }
+                sb.Append("</table>");
+                var zwaar = cr.Rows.Where(x => x.Util > 0.85).OrderByDescending(x => x.Util).Take(25).ToList();
+                if (zwaar.Count > 0)
+                {
+                    sb.Append("<h3>Checks above 85 %</h3><table><tr><th>Group</th><th>Item</th><th>Check</th><th>Design value</th><th>Resistance</th><th>Use</th><th>Rule</th></tr>");
+                    foreach (var x in zwaar)
+                        sb.Append($"<tr><td>{H(x.Group)}</td><td>{H(x.Item)}</td><td style='text-align:left'>{H(Toetsnaam(x))}</td><td>{G(Math.Abs(x.Demand), "0.00")} {H(x.Unit)}</td>" +
+                                  $"<td>{G(x.Capacity, "0.00")} {H(x.Unit)}</td><td class='{(x.Ok ? "let" : "nok")}'>{G(Math.Min(x.Util, 9.99) * 100, "0")} %</td><td style='text-align:left'>{H(x.Rule)}</td></tr>");
+                    sb.Append("</table>");
+                }
+                if (cr.Notes.Count > 0) sb.Append("<p class='sub'>Not checked or simplified: " + string.Join(" ", cr.Notes.Select(H)) + "</p>");
             }
         }
         if (_frame is not null && d is { AllProfiles: true })

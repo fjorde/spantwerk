@@ -336,8 +336,9 @@ public partial class View3D
         double pitch = Math.Max(2.2 * d0, 3.0 * d);
         double e1 = Math.Max(c.EndDistance, 1.2 * d0);
         bool platen = c.GussetPlates;                           // false: members bolted directly onto each other
-        double tg = platen ? Math.Max(c.GussetThickness, 0.5) / 1000.0 : 0;
-        var boutKleur = bouwer(K("#8c949c"));                   // zinc-plated 8.8
+        double tPlaat = platen ? GussetCheck.Thickness(c, GussetCheck.PlateMaterial(t, fallback)) : 0;   // as in the gusset check (sheet thicknesses)
+        double tg = platen ? Math.Max(tPlaat, 0.5) / 1000.0 : 0;
+        var boutKleur = bouwer(K("#8c949c"));                   // zinc-plated steel bolt (8.8 or 10.9)
         var moerKleur = bouwer(K("#6f777f"));
         var ringKleur = bouwer(K("#b3bac1"));
         var mats = t.Members.Select(x => DesignCheck.MaterialOf(DesignCheck.ProfileOf(t, x), fallback)).ToList();
@@ -393,7 +394,7 @@ public partial class View3D
                 if (!inVlak && platen)
                 {
                     // member leaves the truss plane: a bent tab from the node to under the bolts
-                    var (tabB, tabL) = Manufacture.TabSize(c, c.GussetThickness);
+                    var (tabB, tabL) = Manufacture.TabSize(c, tPlaat);
                     double lt = Math.Min(tabL / 1000.0 + r0 * 0.5, L / 2);
                     Blok(plaat, o + u * (r0 * 0.3), u, dwars, as_, lt, -tabB / 2000.0, tabB / 2000.0, -half - tg, -half);
                 }
