@@ -18,7 +18,10 @@ rekenen in gecompileerde code. Projectbestanden (.vwp) zijn uitwisselbaar met de
 | Projectsjablonen KUBO / Octatube / Mammoet met eisen, eisencontrole, maten aanpassen | getest tegen Python |
 | 2D naar 3D (spanten met gordingen en windverband) | getest tegen Python |
 | Opslaan als SolidWorks: STEP met de profielen als volumes (buis met echte cilinders) + macro met hartlijnen | getest tegen Python |
-| **Rekenverslag** (webpagina met tekening, reacties, krachten, profielen, eisen; afdrukken als PDF) en **stuklijst** (CSV) | |
+| **Toetsoverzicht** in een eigen venster (Berekenen > Checks): staven, staafeinden, verlengingen, knoopplaten, knoopbouten, doorbuiging met boutspeling, stabiliteit en werkplaats (boutbreedte, staaflengte); tabel kopiëren naar Excel | |
+| **Stabiliteit**: knikvormen en αcr, tweede orde met imperfectie; na F6 automatisch getoetst, met aanbod om te verstijven | |
+| **Rekenverslag** (webpagina met tekening, reacties, krachten, profielen, toetsoverzicht, stabiliteit, eisen; afdrukken als PDF) en **stuklijst** (CSV) | |
+| **Bouwen in SolidWorks** (Rapport > Build in SolidWorks): gebout model met hoeken, bouten en mates, controles, stuklijst en werkplaatstekeningen; alleen op een pc met SolidWorks | |
 | Lint met tabbladen Vakwerk / Berekenen / Beeld / Rapport, eigenschappenpaneel, ongedaan maken | |
 | Logo, programmapictogram en installer (Inno Setup) | |
 
@@ -48,7 +51,9 @@ Gebruik daarvoor voorlopig VakwerkFBD 3.3 (zelfde .vwp-bestanden):
 | Oplossen | F5 (automatisch de juiste methode), Shift+F5 stijfheidsmethode |
 | Profielen kiezen | F6 of Berekenen > Profielen kiezen: materiaal en profielsoort kiezen |
 | 2D / 3D | F3; Beeld > Profielen in 3D, Kleur naar materiaal |
-| Rapport | Rapport > Rekenverslag (opent in de browser; Ctrl+P = PDF), Stuklijst, SolidWorks |
+| Toetsen | Berekenen > Checks (alle toetsen per groep), Berekenen > Stabiliteit |
+| Instellingen | Berekenen > Instellingen: veiligheidsfactor, boutmaat en boutklasse (8.8 / 10.9), knoopmarge, knoopplaten |
+| Rapport | Rapport > Rekenverslag (opent in de browser; Ctrl+P = PDF), Stuklijst, SolidWorks, Build in SolidWorks |
 | Zoomen / schuiven | wieltje / rechter- of middelste muisknop |
 | Ongedaan / opnieuw | Ctrl+Z / Ctrl+Y |
 
