@@ -35,6 +35,7 @@ public partial class MainWindow
         string L(string s) => H(Lang.T(s));
         string F(string fmt, params object[] a) => H(string.Format(c, Lang.T(fmt), a));
         string G(double v, string f = "0.0") => v.ToString(f, c);
+        string D(double mm) => G(mm, Math.Abs(mm) < 10 ? "0.00" : "0.0");
         string Rol(string code) => Naming.RoleNames.TryGetValue(code, out var r) ? Lang.T(r) : code;
         var sb = new StringBuilder();
         sb.Append($"<!doctype html><html lang='{(Lang.Dutch ? "nl" : "en")}'><head><meta charset='utf-8'><title>").Append(H(_t.Title)).Append(" - ").Append(L("assembly guide")).Append("</title><style>")
@@ -134,7 +135,7 @@ public partial class MainWindow
             sb.Append($"<table><tr><th>{L("Load [kg]")}</th><th>{L("Elastic [mm]")}</th><th>{L("Expected, bolts centred [mm]")}</th><th>{L("Upper value, all slip [mm]")}</th>" +
                       $"<th>{L("Measured [mm]")}</th><th class='l'>{L("Remarks")}</th></tr>");
             foreach (var st in g.LoadSteps)
-                sb.Append($"<tr><td>{G(st.Kg, "0")}</td><td>{G(st.ElasticMm, "0.0")}</td><td>{G(st.ExpectedMm, "0.0")}</td><td>{G(st.UpperMm, "0.0")}</td><td><span class='leeg'></span></td><td></td></tr>");
+                sb.Append($"<tr><td>{G(st.Kg, "0")}</td><td>{D(st.ElasticMm)}</td><td>{D(st.ExpectedMm)}</td><td>{D(st.UpperMm)}</td><td><span class='leeg'></span></td><td></td></tr>");
             sb.Append($"<tr><td class='l'>{L("after unloading")}</td><td>0.0</td><td></td><td></td><td><span class='leeg'></span></td><td class='l'>{L("remaining = slip and yielding")}</td></tr></table>");
             if (g.LimitMm > 0)
                 sb.Append($"<p>{F("Deflection limit of the brief: {0} mm.", G(g.LimitMm, "0"))} {L("Much more than the upper value: stop and look for a loose bolt or a bent member before going on.")}</p>");

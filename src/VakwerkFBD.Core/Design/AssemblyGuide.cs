@@ -114,7 +114,7 @@ public static class AssemblyGuide
 
         // ---- parts
         var pieces = Nesting.Pieces(t, fallback, labels, sheets, c);
-        foreach (var m in t.Members.OrderBy(m => labels.TryGetValue(m, out var l) ? l : "", StringComparer.Ordinal))
+        foreach (var m in t.Members.OrderBy(m => labels.TryGetValue(m, out var l) ? l : "", Naming.Natural))
         {
             var p = DesignCheck.ProfileOf(t, m);
             string lab = labels.TryGetValue(m, out var l) ? l : m.ToString();
@@ -144,7 +144,7 @@ public static class AssemblyGuide
         var stacks = model?.Stacks.ToDictionary(s => s.Node) ?? new Dictionary<string, BoltStack>();
         foreach (var n in t.NodeNames)
         {
-            var mems = atNode[n].Select(m => labels.TryGetValue(m, out var l) ? l : m.ToString()).OrderBy(x => x, StringComparer.Ordinal).ToList();
+            var mems = atNode[n].Select(m => labels.TryGetValue(m, out var l) ? l : m.ToString()).OrderBy(x => x, Naming.Natural).ToList();
             if (mems.Count == 0) continue;
             var layers = new List<(string?, double)>();
             double h = 0;

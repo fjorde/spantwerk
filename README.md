@@ -23,18 +23,18 @@ rekenen in gecompileerde code. Projectbestanden (.vwp) zijn uitwisselbaar met de
 | **Testdag** (bezwijklast als bandbreedte over 200 gebouwde exemplaren, doorbuiging met boutspeling, eisen), **handberekening** per staaf met **Ritter-controle**, **eigenfrequenties**; testresultaat en eigen trekproeven invoeren en vergelijken met de voorspelling | |
 | **Rekenverslag** (webpagina met tekening, reacties, krachten, profielen, toetsoverzicht, handberekening, Ritter, eigenfrequenties, stabiliteit, eisen; afdrukken als PDF) en **stuklijst** (CSV) | |
 | **Montagehandleiding en meetplan** (Rapport > Assembly guide): onderdelen, bouten klaarleggen, montagevolgorde, knoopkaarten met de laagvolgorde op de bout, controlematen en laststappen met de verwachte doorzakking | |
+| **Werktekeningen A3 zonder SolidWorks** (Rapport > Workshop drawings): per soort stuk de vlakke strook met zetlijnen, gaten en uitsparingen, bemaat en op schaal, met stukkenlijst en titelblok | |
 | **Bouwen in SolidWorks** (Rapport > Build in SolidWorks): gebout model met hoeken, bouten en mates, controles, stuklijst en werkplaatstekeningen; alleen op een pc met SolidWorks | |
 | Lint met tabbladen Vakwerk / Berekenen / Beeld / Rapport, eigenschappenpaneel, ongedaan maken | |
 | Logo, programmapictogram en installer (Inno Setup) | |
 
 ## Nog niet overgezet uit de Python-versie
 
-Al overgezet (zie de tabel en de knoppen): testdagvoorspelling, robuustheid en simulatielab op alle kernen, knipplan en staal/alu-verdeling, lastgevallen (EN 1990), eigen gewicht, eigenfrequenties, raamwerkanalyse (N + M), handberekening per staaf, Ritter-controle, logische namen, rekenverslag (afdrukken als PDF), werktekeningen via Build in SolidWorks, assemblagehandleiding en meetplan, testresultaat en eigen trekproef.
+Al overgezet (zie de tabel en de knoppen): testdagvoorspelling, robuustheid en simulatielab op alle kernen, knipplan en staal/alu-verdeling, lastgevallen (EN 1990), eigen gewicht, eigenfrequenties, raamwerkanalyse (N + M), handberekening per staaf, Ritter-controle, logische namen, rekenverslag (afdrukken als PDF), werktekeningen via Build in SolidWorks, assemblagehandleiding en meetplan, werktekeningen A3 (ook zonder SolidWorks), testresultaat en eigen trekproef.
 
 Nog niet, gebruik daarvoor voorlopig VakwerkFBD 3.3 (zelfde .vwp-bestanden):
 
-1. Werktekeningen A3 zonder SolidWorks
-2. Lesstof "Zo wordt er gerekend" (uitgebreid), oefenen voor de toets, rondleiding
+1. Lesstof "Zo wordt er gerekend" (uitgebreid), oefenen voor de toets, rondleiding
 
 ## Bouwen en installeren
 

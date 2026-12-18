@@ -741,6 +741,16 @@ Bestand: `Design/AssemblyGuide.cs`.
 - **Controlematen:** overspanning, totale maten en de diagonalen van de buitenste vakken, met een tolerantie van ± 1 mm.
 - **Laststappen:** 0, 25, 50, 75 en 100 % van de eislast. De elastische doorzakking groeit lineair met de last. De slip (half of geheel) komt er vanaf de eerste stap in zijn geheel bij, omdat de bouten al bij een kleine last gaan dragen.
 
+### 17.3 Werktekeningen zonder SolidWorks
+
+Bestand: `Design/WorkshopDrawings.cs`.
+
+- **Strook:** de uitslag zoals SolidWorks hem maakt, met binnenstraal r = t en K-factor 0,5. Elk vlak is de buitenmaat min (r + t) per bocht ernaast. Elke bocht telt π/2 · (r + K·t) mee. Hoek 12×12×1: 2 × (12 − 2) + π/2 · 1,5 = 22,4 mm. De zetlijn ligt midden in de bocht. De strookbreedte van het profiel voor knipplan en massa blijft 2 × (a − t) (0,4 mm smaller).
+- **Gaten:** midden op het boutvlak (been van de hoek, lijf van de U, breedste vlak van de koker). In het geboute model één gat per knoop met het overstek erachter, en de uitsparing van het staande been. Anders de boutgroep per staafeinde op eindafstand en steek.
+- **Verlengingen:** lange staven in delen met de gaten van de verlenging, en de verlengplaten als eigen stukken.
+- **Gelijke stukken** (zelfde profiel, maten, gaten en uitsparingen op 0,1 mm) krijgen één blad met hun aantal.
+- **Schaal:** 1:1 als de strook op het blad past, anders 1:2, 1:5 of 1:10, met een schaalbalk van 100 mm om na het afdrukken te controleren.
+
 ---
 
 ## 18. Materiaalkeuze (Ashby)

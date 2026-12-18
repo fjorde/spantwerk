@@ -12,6 +12,26 @@ public static class Naming
         ["C"] = "chord", ["P"] = "purlin", ["X"] = "bracing", ["H"] = "tube holder",
     };
 
+    /// <summary>Orders labels like "D2" before "D10": letters, then the number, then the rest.</summary>
+    public static readonly IComparer<string> Natural = Comparer<string>.Create((a, b) =>
+    {
+        static (string, long, string) K(string s)
+        {
+            int i = 0;
+            while (i < s.Length && !char.IsDigit(s[i])) i++;
+            int j = i;
+            while (j < s.Length && char.IsDigit(s[j])) j++;
+            long n = j > i && j - i < 18 ? long.Parse(s[i..j]) : -1;
+            return (s[..i], n, s[j..]);
+        }
+        var (pa, na, ra) = K(a ?? "");
+        var (pb, nb, rb) = K(b ?? "");
+        int c = string.CompareOrdinal(pa, pb);
+        if (c != 0) return c;
+        c = na.CompareTo(nb);
+        return c != 0 ? c : string.CompareOrdinal(ra, rb);
+    });
+
     const double Tol = 1e-6;
 
     /// <summary>A node just under a round load shape (the saddle the KUBO heating element rests on), found by position so it
