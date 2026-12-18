@@ -33,6 +33,7 @@ public static class Lang
 
     static readonly (string, string)[] Zinsdelen =
     {
+        ("flat face for M", "vlakke breedte voor M"), ("length for the bolt groups", "lengte voor de boutgroepen"),
         ("bearing in the plate", "stuik in de plaat"), ("plate around the hole", "plaat rond het gat"), ("tear-out", "uitscheuren"), ("yield of ", "vloeien over "),
         ("buckling over ", "knik over "), ("buckling, model length", "knik, modellengte"), ("second order N + M", "tweede orde N + M"),
         ("αcr: load factor to elastic buckling", "αcr: lastfactor tot elastische knik"), ("whole truss", "heel vakwerk"), ("with bolt slip (elastic ", "met boutspeling (elastisch "),
