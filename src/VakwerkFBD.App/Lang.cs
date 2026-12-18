@@ -607,7 +607,8 @@ public static class Lang
         ["Attention"] = "Let op", ["Analysis settings"] = "Rekeninstellingen", ["Dynamic factor"] = "Dynamische factor", ["Self-weight"] = "Eigen gewicht",
         ["included"] = "meegenomen", ["not included"] = "niet meegenomen", ["Buckling length factor β"] = "Kniklengtefactor β",
         ["from the stability analysis (per member)"] = "uit de stabiliteitsberekening (per staaf)", ["Deflection limit"] = "Doorbuigingsgrens",
-        ["{0} × M{1} (8.8), end distance {2:0} mm"] = "{0} × M{1} (8.8), randafstand {2:0} mm", ["Nodes / members / reactions"] = "Knopen / staven / reacties",
+        ["{0} × M{1} ({3}), end distance {2:0} mm"] = "{0} × M{1} ({3}), randafstand {2:0} mm", ["Joint allowance"] = "Knoopmarge", ["off"] = "uit", ["Bolt class"] = "Boutklasse",
+        ["Joint allowance e_j: force off the member axis [mm] (0 = off)"] = "Knoopmarge e_j: kracht naast de staafas [mm] (0 = uit)", ["Nodes / members / reactions"] = "Knopen / staven / reacties",
         ["Model limits (be aware)"] = "Grenzen van het model (let op)",
         ["Solve uses pin-jointed bars (truss analysis). Bending from joint eccentricity is in the member check; bending from stiff joints and self-weight is in Frame analysis."] =
             "Berekenen gaat uit van scharnierende staven (vakwerk). Buiging door excentrische aansluitingen zit in de staaftoets; buiging door stijve knopen en eigen gewicht zit in Raamwerkberekening.",

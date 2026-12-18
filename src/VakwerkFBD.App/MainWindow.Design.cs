@@ -17,6 +17,9 @@ public partial class MainWindow
 {
     static Brush BenutKleur(double u) => u > 1.0 ? Stijl.Fout : u > 0.85 ? Stijl.Let : Stijl.Goed;
 
+    /// <summary>Bolt property class from the ultimate strength f_ub (800 = 8.8, 1000 = 10.9).</summary>
+    static string BoutKlasse(double fub) => fub >= 1000 ? "10.9" : fub >= 800 ? "8.8" : $"f_ub {fub:0}";
+
     // ------------------------------------------------------------------ loads & safety
     void DlgInstellingen()
     {
@@ -28,8 +31,10 @@ public partial class MainWindow
             new Veld("eg", "Include self-weight (members and joints)", _as.IncludeSelfWeight ? "yes" : "no", Veld.JaNee),
             new Veld("beta", "Buckling length factor β (1.0 = pinned ends)", InvoerVenster.Tekst(_as.Beta)),
             new Veld("dz", "Deflection limit at the load [mm]", InvoerVenster.Tekst(_as.MaxDeflectionMm)),
+            new Veld("ej", "Joint allowance e_j: force off the member axis [mm] (0 = off)", InvoerVenster.Tekst(_as.JointEccentricityMm)),
             new Veld("cc", "Check bolts (shear and bearing)", _as.CheckConnections ? "yes" : "no", Veld.JaNee),
             new Veld("bd", "Bolt size", $"M{c.BoltDiameter}", new[] { "M3", "M4", "M5", "M6", "M8" }),
+            new Veld("bk", "Bolt class", BoutKlasse(c.BoltFub), new[] { "8.8", "10.9" }),
             new Veld("bn", "Bolts per member end", c.For(_t).BoltsPerEnd.ToString(CultureInfo.InvariantCulture)),
             new Veld("e1", "End distance e1 [mm]", InvoerVenster.Tekst(c.EndDistance)),
             new Veld("gp", "Joints", Lang.T(c.GussetPlates ? "With gusset plates" : "Bolted directly (no gusset plates)"), new[] { Lang.T("Bolted directly (no gusset plates)"), Lang.T("With gusset plates") }),
@@ -45,8 +50,10 @@ public partial class MainWindow
             _as.IncludeSelfWeight = r["eg"] == "yes";
             _as.Beta = Math.Max(0.3, InvoerVenster.Getal(r["beta"]));
             _as.MaxDeflectionMm = InvoerVenster.Getal(r["dz"]);
+            _as.JointEccentricityMm = Math.Max(0, InvoerVenster.Getal(r["ej"]));
             _as.CheckConnections = r["cc"] == "yes";
             c.BoltDiameter = int.Parse(r["bd"][1..], CultureInfo.InvariantCulture);
+            c.BoltFub = r["bk"] == "8.8" ? 800 : 1000;
             int bn = Math.Max(1, (int)InvoerVenster.Getal(r["bn"]));
             if (bn != c.For(_t).BoltsPerEnd) _t.SetBoltsPerEnd(null);      // your choice applies to this design too
             c.BoltsPerEnd = bn;

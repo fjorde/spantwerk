@@ -404,14 +404,14 @@ public class SimulationLab : Window
             double staal = d.Members.Where(m => m.Material is { IsAlu: false }).Sum(m => m.Mass);
             double alu = d.Members.Where(m => m.Material is { IsAlu: true }).Sum(m => m.Mass);
             _genBeste.Text = $"{(OpScore ? "Best score so far" : "Lightest so far")}: {d.TotalMass * 1000:0} g  (steel {staal * 1000:0} g, aluminium {alu * 1000:0} g, joints {d.ConnectionMass * 1000:0} g)  ·  " +
-                             $"fails at {d.FailureLoadKg:0} kg  ·  efficiency {d.Efficiency:0}×  ·  {b.Pattern}, {b.Shape}, {b.Description}" +
+                             $"fails at {d.FailureLoadKg:0} kg  ·  efficiency {d.Efficiency:0}×  ·  {b.Pattern}, {b.Shape}, {b.Description}" + Acr(b.AlphaCrGlobal) +
                              (b.Result.SteelThickness > 0 || b.Result.AluThickness > 0 ? $"  ·  sheets: {Dikte(b.Result)}" : "");
         }
         else _genBeste.Text = p.Done > 0 ? "No design carries the load yet ..." : "";
         // ranking: the 30 lightest valid designs
         var top = _geldig.OrderBy(x => x.Rank(OpScore)).ThenBy(x => x.Mass).Take(30).ToList();
         int nr = 1;
-        _lijst.ItemsSource = top.Select(g => RijVan(nr++, $"{g.Pattern}, {g.Shape} · {g.Description}", g.Model, g.Design!, Dikte(g.Result))).ToList();
+        _lijst.ItemsSource = top.Select(g => RijVan(nr++, $"{g.Pattern}, {g.Shape} · {g.Description}" + Acr(g.AlphaCrGlobal), g.Model, g.Design!, Dikte(g.Result))).ToList();
         // drawing: the design being tested (live) or the best one
         var toon = einde ? p.Best : _live.IsChecked == true ? p.Latest : p.Best;
         if (toon is not null && toon != _getoond && toon.Design is not null)
@@ -421,6 +421,9 @@ public class SimulationLab : Window
         }
         TekenGrafiek();
     }
+
+    /// <summary>Global buckling factor of the whole design, when the generator calculated it (above 1 = stable, higher is stiffer).</summary>
+    static string Acr(double? a) => a is double v ? (double.IsPositiveInfinity(v) ? "  ·  αcr > 1000" : $"  ·  αcr {v:0.0}") : "";
 
     static string Dikte(OptimizerResult r) =>
         string.Join(" / ", new[] { r.SteelThickness > 0 ? $"steel {r.SteelThickness:0.#}" : null, r.AluThickness > 0 ? $"alu {r.AluThickness:0.#}" : null }.Where(x => x is not null)) + " mm";
