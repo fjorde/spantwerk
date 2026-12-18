@@ -819,7 +819,8 @@ public partial class MainWindow : Window
             ("Self-weight", Lang.T(_as.IncludeSelfWeight ? "included" : "not included"), null),
             ("Buckling length factor β", _as.BetaPerMember is { Count: > 0 } ? Lang.T("from the stability analysis (per member)") : _as.Beta.ToString("0.##", ci), null),
             ("Deflection limit", $"{_as.MaxDeflectionMm:0} mm", null),
-            ("Bolts per member end", F("{0} × M{1} (8.8), end distance {2:0} mm", c.BoltsPerEnd, _as.Connections.BoltDiameter, _as.Connections.EndDistance), null))));
+            ("Bolts per member end", F("{0} × M{1} ({3}), end distance {2:0} mm", c.BoltsPerEnd, _as.Connections.BoltDiameter, _as.Connections.EndDistance, BoutKlasse(_as.Connections.BoltFub)), null),
+            ("Joint allowance", _as.JointEccentricityMm > 0 ? $"{_as.JointEccentricityMm:0.#} mm" : Lang.T("off"), null))));
 
         _info.Children.Add(Kaart("Model limits (be aware)", Lijst(new[]
         {
