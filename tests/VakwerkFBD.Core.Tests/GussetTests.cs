@@ -103,7 +103,7 @@ public class GussetTests
         // the check uses it and says so
         var g = GussetCheck.End(C(), Optimizer.Steel, +1, 15, 4);
         Assert.Equal(1.5, g.Thickness);
-        Assert.Contains(g.Notes, n => n.Contains("1.5 mm"));
+        Assert.Contains(g.Notes, n => n.Replace(',', '.').Contains("1.5 mm"));   // notes use the PC's decimal mark
         Assert.Equal(15 * 1.5 * Optimizer.Steel.Fy / 1000, g.WhitmoreYield, 9);
     }
 }
