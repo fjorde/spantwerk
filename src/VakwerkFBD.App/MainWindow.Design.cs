@@ -17,6 +17,9 @@ public partial class MainWindow
 {
     static Brush BenutKleur(double u) => u > 1.0 ? Stijl.Fout : u > 0.85 ? Stijl.Let : Stijl.Goed;
 
+    /// <summary>Bolt property class from the ultimate strength f_ub (800 = 8.8, 1000 = 10.9).</summary>
+    static string BoutKlasse(double fub) => fub >= 1000 ? "10.9" : fub >= 800 ? "8.8" : $"f_ub {fub:0}";
+
     // ------------------------------------------------------------------ loads & safety
     void DlgInstellingen()
     {
@@ -28,8 +31,10 @@ public partial class MainWindow
             new Veld("eg", "Include self-weight (members and joints)", _as.IncludeSelfWeight ? "yes" : "no", Veld.JaNee),
             new Veld("beta", "Buckling length factor β (1.0 = pinned ends)", InvoerVenster.Tekst(_as.Beta)),
             new Veld("dz", "Deflection limit at the load [mm]", InvoerVenster.Tekst(_as.MaxDeflectionMm)),
+            new Veld("ej", "Joint allowance e_j: force off the member axis [mm] (0 = off)", InvoerVenster.Tekst(_as.JointEccentricityMm)),
             new Veld("cc", "Check bolts (shear and bearing)", _as.CheckConnections ? "yes" : "no", Veld.JaNee),
             new Veld("bd", "Bolt size", $"M{c.BoltDiameter}", new[] { "M3", "M4", "M5", "M6", "M8" }),
+            new Veld("bk", "Bolt class", BoutKlasse(c.BoltFub), new[] { "8.8", "10.9" }),
             new Veld("bn", "Bolts per member end", c.For(_t).BoltsPerEnd.ToString(CultureInfo.InvariantCulture)),
             new Veld("e1", "End distance e1 [mm]", InvoerVenster.Tekst(c.EndDistance)),
             new Veld("gp", "Joints", Lang.T(c.GussetPlates ? "With gusset plates" : "Bolted directly (no gusset plates)"), new[] { Lang.T("Bolted directly (no gusset plates)"), Lang.T("With gusset plates") }),
@@ -45,8 +50,10 @@ public partial class MainWindow
             _as.IncludeSelfWeight = r["eg"] == "yes";
             _as.Beta = Math.Max(0.3, InvoerVenster.Getal(r["beta"]));
             _as.MaxDeflectionMm = InvoerVenster.Getal(r["dz"]);
+            _as.JointEccentricityMm = Math.Max(0, InvoerVenster.Getal(r["ej"]));
             _as.CheckConnections = r["cc"] == "yes";
             c.BoltDiameter = int.Parse(r["bd"][1..], CultureInfo.InvariantCulture);
+            c.BoltFub = r["bk"] == "8.8" ? 800 : 1000;
             int bn = Math.Max(1, (int)InvoerVenster.Getal(r["bn"]));
             if (bn != c.For(_t).BoltsPerEnd) _t.SetBoltsPerEnd(null);      // your choice applies to this design too
             c.BoltsPerEnd = bn;
@@ -134,6 +141,7 @@ public partial class MainWindow
             return;
         }
         Cursor = null;
+        res = await Stabiliseer(res, mat, a, o);
         Snapshot();
         _t.Profiles.Clear();
         foreach (var kv in res.Model.Profiles) _t.Profiles[kv.Key] = kv.Value;
@@ -143,10 +151,51 @@ public partial class MainWindow
         if (_canvas.ColorBy == ColorMode.Plain) ZetKleur("Utilisation");
         var d = _design;
         _status.Text = d is null ? "Optimized" : $"Optimized: {Gram(d.TotalMass)}, failure load {d.FailureLoadKg:0} kg, efficiency {d.Efficiency:0}×";
+        if (_stabMelding is not null) { _status.Text += "  ·  " + _stabMelding; _stabMelding = null; }
         // the window shows the design as it is now in the editor (same profiles; analysed with the current settings)
         if (d is not null) res.Design = d;
         new OptimizerResultWindow(this, res, _as, o, ToonSnijplan).ShowDialog();
     }
+
+    /// <summary>After Optimize: every member is strong enough on its own, but the truss as a whole can still sway (αcr) or fail in
+    /// second order. Checks that and, if it fails, offers to make the members that take part in the buckling mode stiffer
+    /// (Optimizer.Stabilize). Large models (more than CheckReport.StabilityMaxMembers members) are left to the Stability window.</summary>
+    async Task<OptimizerResult> Stabiliseer(OptimizerResult res, Materiaal mat, AnalysisSettings a, OptimizerSettings o)
+    {
+        if (res.Model.Members.Count > CheckReport.StabilityMaxMembers) return res;
+        var joints = _stabJoints ?? _frameJoints;
+        StabilityResult st;
+        Cursor = Cursors.Wait;
+        _status.Text = Lang.T("Optimized; checking the stability of the whole truss ...");
+        try { st = await Task.Run(() => StabilityCheck.Run(res.Model.Clone(), mat, a, joints)); }
+        catch (InvalidOperationException) { return res; }
+        finally { Cursor = null; }
+        if (st.Ok) return res;
+
+        string waarom = st.AlphaCr <= 1.0
+            ? string.Format(CultureInfo.CurrentCulture, Lang.T("the truss buckles as a whole before the design load is reached (αcr = {0:0.00}, it must be above 1)"), st.AlphaCr)
+            : string.Format(CultureInfo.CurrentCulture, Lang.T("the second-order check with the sway imperfection reaches {0:0} % (αcr = {1:0.00})"), st.MaxUtil * 100, st.AlphaCr);
+        var antwoord = Dlg.Show(this,
+            Lang.T("Every member is strong enough on its own, but the stability check of the whole truss does not pass:") + " " + waarom + ".\n\n" +
+            Lang.T("Make the members that take part in the buckling mode stiffer automatically? The design gets a little heavier. With No you keep the lightest design and can look at it in Analysis > Stability."),
+            Lang.T("Stability after Optimize"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (antwoord != MessageBoxResult.Yes) { _status.Text = Lang.T("Optimized, but the stability check does not pass (see Analysis > Stability)"); return res; }
+
+        Cursor = Cursors.Wait;
+        _status.Text = Lang.T("Making the design stiffer ...");
+        try
+        {
+            var (nieuw, st2, n) = await Task.Run(() => Optimizer.Stabilize(res, mat, a, o, joints));
+            _stabMelding = st2.Ok
+                ? string.Format(CultureInfo.CurrentCulture, Lang.T("Stiffened: {0} profile change(s), +{1:0} g; stability check passes (αcr = {2:0.00})"), n, ((nieuw.Design?.TotalMass ?? 0) - (res.Design?.TotalMass ?? 0)) * 1000, st2.AlphaCr)
+                : string.Format(CultureInfo.CurrentCulture, Lang.T("Stiffened: {0} profile change(s), +{1:0} g; the stability check still does not pass (αcr = {2:0.00}): change the geometry or add bracing"), n, ((nieuw.Design?.TotalMass ?? 0) - (res.Design?.TotalMass ?? 0)) * 1000, st2.AlphaCr);
+            return nieuw;
+        }
+        catch (InvalidOperationException ex) { Dlg.Show(this, ex.Message, Lang.T("Stability after Optimize"), MessageBoxButton.OK, MessageBoxImage.Warning); return res; }
+        finally { Cursor = null; }
+    }
+
+    string? _stabMelding;
 
     void DlgProfielToewijzen(Member? alleen)
     {
