@@ -10,7 +10,8 @@ using VakwerkFBD.Core.Model;
 namespace VakwerkFBD.App;
 
 /// <summary>Practice for the test (<see cref="Exercises"/>): a random small truss with a question, checked answer, hints one by one and
-/// the worked solution; the score is kept while the window is open.</summary>
+/// the worked solution; the score is kept while the window is open. With <c>toets</c> it is the practice test: ten questions of every kind
+/// (<see cref="Exercises.Exam"/>), one answer each and no hints, then the score, a grade and a review with the worked solutions.</summary>
 public sealed class PracticeWindow : Window
 {
     static readonly (string Label, ExerciseKind? Kind)[] Soorten =
@@ -38,10 +39,20 @@ public sealed class PracticeWindow : Window
     int _hint, _goed, _gedaan;
     bool _beantwoord;
 
-    public PracticeWindow(Window owner)
+    // practice test
+    readonly bool _toets;
+    readonly StackPanel _vraagDeel = new();
+    readonly StackPanel _eindDeel = new() { Visibility = Visibility.Collapsed };
+    readonly ProgressBar _voortgang = new() { Height = 6, Margin = new Thickness(0, 0, 0, 8), Maximum = 10 };
+    Button _controleer = null!;
+    List<Exercise> _vragen = new();
+    readonly List<(Exercise E, string Invoer, bool Ok)> _antwoorden = new();
+
+    public PracticeWindow(Window owner, bool toets = false)
     {
         Owner = owner;
-        Title = Lang.T("Practice for the test");
+        _toets = toets;
+        Title = Lang.T(toets ? "Practice test" : "Practice for the test");
         Width = 1080;
         Height = 700;
         Scherm.Pas(this);
@@ -54,21 +65,27 @@ public sealed class PracticeWindow : Window
         foreach (var (l, _) in Soorten) _soort.Items.Add(Lang.T(l));
         _soort.SelectedIndex = 0;
         _soort.SelectionChanged += (_, _) => Nieuw();
-        _antwoord.KeyDown += (_, a) => { if (a.Key == Key.Enter) Controleer(); };
+        _antwoord.KeyDown += (_, a) => { if (a.Key == Key.Enter) { if (_toets) Volgende(); else Controleer(); } };
         _uitslag.Child = _uitslagTekst;
 
         var rechts = new StackPanel();
         var boven = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
-        var nieuw = Stijl.Tekstknop(Lang.T("New exercise"), Nieuw, breedte: 120);
+        var nieuw = Stijl.Tekstknop(Lang.T(toets ? "New test" : "New exercise"), toets ? NieuweToets : Nieuw, breedte: 120);
         DockPanel.SetDock(nieuw, Dock.Right);
         boven.Children.Add(nieuw);
         var kies = new StackPanel { Orientation = Orientation.Horizontal };
-        kies.Children.Add(new TextBlock { Text = Lang.T("Kind") + ": ", VerticalAlignment = VerticalAlignment.Center });
-        kies.Children.Add(_soort);
-        kies.Children.Add(new Border { Width = 14 });
+        if (!toets)
+        {
+            kies.Children.Add(new TextBlock { Text = Lang.T("Kind") + ": ", VerticalAlignment = VerticalAlignment.Center });
+            kies.Children.Add(_soort);
+            kies.Children.Add(new Border { Width = 14 });
+        }
         kies.Children.Add(_score);
         boven.Children.Add(kies);
         rechts.Children.Add(boven);
+        if (toets) rechts.Children.Add(_voortgang);
+        var vraagDeel = rechts;
+        rechts = _vraagDeel;
         rechts.Children.Add(_titel);
         rechts.Children.Add(_vraag);
         rechts.Children.Add(_gegeven);
@@ -77,15 +94,22 @@ public sealed class PracticeWindow : Window
         rechts.Children.Add(_invoer);
         rechts.Children.Add(_keuzes);
         var knoppen = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 4) };
-        knoppen.Children.Add(Stijl.Tekstknop(Lang.T("Check answer"), Controleer, accent: true, breedte: 100));
-        knoppen.Children.Add(new Border { Width = 8 });
-        knoppen.Children.Add(Stijl.Tekstknop(Lang.T("Hint"), Hint, breedte: 90));
-        knoppen.Children.Add(new Border { Width = 8 });
-        knoppen.Children.Add(Stijl.Tekstknop(Lang.T("Show solution"), () => Uitwerking(true), breedte: 130));
+        _controleer = Stijl.Tekstknop(Lang.T(toets ? "Next" : "Check answer"), toets ? Volgende : Controleer, accent: true, breedte: 100);
+        knoppen.Children.Add(_controleer);
+        if (!toets)
+        {
+            knoppen.Children.Add(new Border { Width = 8 });
+            knoppen.Children.Add(Stijl.Tekstknop(Lang.T("Hint"), Hint, breedte: 90));
+            knoppen.Children.Add(new Border { Width = 8 });
+            knoppen.Children.Add(Stijl.Tekstknop(Lang.T("Show solution"), () => Uitwerking(true), breedte: 130));
+        }
         rechts.Children.Add(knoppen);
         rechts.Children.Add(_uitslag);
         rechts.Children.Add(_hints);
         rechts.Children.Add(_uitwerking);
+        vraagDeel.Children.Add(_vraagDeel);
+        vraagDeel.Children.Add(_eindDeel);
+        rechts = vraagDeel;
 
         var grid = new Grid { Margin = new Thickness(10) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.15, GridUnitType.Star) });
@@ -99,7 +123,7 @@ public sealed class PracticeWindow : Window
         Content = grid;
         Stijl.Toepassen(this);
         _tekening.SizeChanged += (_, _) => Teken();
-        Loaded += (_, _) => Nieuw();
+        Loaded += (_, _) => { if (toets) NieuweToets(); else Nieuw(); };
     }
 
     static Border Kaart(UIElement inhoud) => new()
@@ -110,8 +134,14 @@ public sealed class PracticeWindow : Window
 
     void Nieuw()
     {
+        if (_toets) { NieuweToets(); return; }
         var soort = Soorten[Math.Max(0, _soort.SelectedIndex)].Kind ?? (ExerciseKind)_rng.Next(Enum.GetValues<ExerciseKind>().Length);
-        _e = Exercises.Generate(_rng.Next(1, int.MaxValue), soort, Lang.Dutch);
+        Toon(Exercises.Generate(_rng.Next(1, int.MaxValue), soort, Lang.Dutch));
+    }
+
+    void Toon(Exercise e)
+    {
+        _e = e;
         _hint = 0;
         _beantwoord = false;
         _titel.Text = _e.Title;
@@ -185,7 +215,134 @@ public sealed class PracticeWindow : Window
         _uitwerking.Children.Add(new TextBlock { Text = Lang.T("Answer") + ": " + _e.AnswerText, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0) });
     }
 
-    void Score() => _score.Text = string.Format(CultureInfo.InvariantCulture, Lang.T("{0} of {1} right"), _goed, _gedaan);
+    void Score()
+    {
+        if (_toets)
+            _score.Text = _antwoorden.Count >= _vragen.Count && _vragen.Count > 0 ? Lang.T("Test finished")
+                : string.Format(CultureInfo.InvariantCulture, Lang.T("Question {0} of {1}"), _antwoorden.Count + 1, _vragen.Count);
+        else _score.Text = string.Format(CultureInfo.InvariantCulture, Lang.T("{0} of {1} right"), _goed, _gedaan);
+    }
+
+    // ---- practice test ----
+
+    void NieuweToets()
+    {
+        _vragen = Exercises.Exam(_rng.Next(1, int.MaxValue), Lang.Dutch);
+        _antwoorden.Clear();
+        _voortgang.Maximum = _vragen.Count;
+        _voortgang.Value = 0;
+        _vraagDeel.Visibility = Visibility.Visible;
+        _eindDeel.Visibility = Visibility.Collapsed;
+        _eindDeel.Children.Clear();
+        Toon(_vragen[0]);
+        _controleer.Content = Lang.T(_vragen.Count == 1 ? "Finish" : "Next");
+    }
+
+    /// <summary>Records the answer of this question (no feedback during the test) and goes to the next one, or to the result.</summary>
+    void Volgende()
+    {
+        if (_antwoorden.Count >= _vragen.Count) return;
+        string invoer = _e.Choices is null ? _antwoord.Text
+            : _keuzes.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true)?.Tag?.ToString() ?? "";
+        if (invoer.Trim() == "" || (_e.Choices is null && !Exercises.TryNumber(invoer, out _)))
+        {
+            Melding(Lang.T(_e.Choices is null ? "Type a number (a comma or a point both work)." : "Choose an answer."), Stijl.Let, Stijl.LetZacht);
+            return;
+        }
+        _antwoorden.Add((_e, invoer, Exercises.Check(_e, invoer)));
+        _voortgang.Value = _antwoorden.Count;
+        if (_antwoorden.Count < _vragen.Count)
+        {
+            Toon(_vragen[_antwoorden.Count]);
+            _controleer.Content = Lang.T(_antwoorden.Count == _vragen.Count - 1 ? "Finish" : "Next");
+        }
+        else Uitslag();
+    }
+
+    string JouwAntwoord(Exercise e, string invoer) =>
+        e.Choices is not null && int.TryParse(invoer, out int k) && k >= 0 && k < e.Choices.Count ? e.Choices[k] : invoer.Trim() + (e.Unit == "" ? "" : " " + e.Unit);
+
+    /// <summary>The result: score and grade, then per question your answer against the right one; clicking a question shows its drawing
+    /// and the worked solution.</summary>
+    void Uitslag()
+    {
+        Score();
+        _vraagDeel.Visibility = Visibility.Collapsed;
+        _eindDeel.Children.Clear();
+        _eindDeel.Visibility = Visibility.Visible;
+        int goed = _antwoorden.Count(a => a.Ok), n = _antwoorden.Count;
+        double cijfer = Exercises.Grade(goed, n);
+        bool voldoende = cijfer >= 5.5;
+        var ci = CultureInfo.InvariantCulture;
+        var kop = new Border
+        {
+            Background = voldoende ? Stijl.GoedZacht : Stijl.FoutZacht, CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 4, 0, 10),
+        };
+        var kp = new StackPanel();
+        kp.Children.Add(new TextBlock
+        {
+            Text = Lang.Dutch ? cijfer.ToString("0.0", CultureInfo.GetCultureInfo("nl-NL")) : cijfer.ToString("0.0", ci),
+            FontSize = 40, FontWeight = FontWeights.Bold, Foreground = voldoende ? Stijl.Goed : Stijl.Fout,
+        });
+        kp.Children.Add(new TextBlock { Text = string.Format(ci, Lang.T("{0} of {1} right"), goed, n), FontSize = 15, FontWeight = FontWeights.SemiBold });
+        kp.Children.Add(new TextBlock
+        {
+            Text = Lang.T(voldoende ? "Pass. Look at the questions you got wrong below." : "Not a pass yet. Practise the kinds you got wrong and take a new test."),
+            TextWrapping = TextWrapping.Wrap, Foreground = Stijl.TekstZacht, Margin = new Thickness(0, 4, 0, 0),
+        });
+        kop.Child = kp;
+        _eindDeel.Children.Add(kop);
+
+        // per kind: how many right, so you know what to practise
+        var perSoort = _antwoorden.GroupBy(a => a.E.Kind).Select(g => $"{g.First().E.Title}: {g.Count(a => a.Ok)}/{g.Count()}");
+        _eindDeel.Children.Add(new TextBlock { Text = string.Join("    ", perSoort), TextWrapping = TextWrapping.Wrap, Foreground = Stijl.TekstZacht, Margin = new Thickness(0, 0, 0, 8) });
+        _eindDeel.Children.Add(Stijl.Sectie(Lang.T("Review")));
+        var detail = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        for (int i = 0; i < _antwoorden.Count; i++)
+        {
+            var (e, invoer, ok) = _antwoorden[i];
+            var rij = new Border
+            {
+                BorderBrush = Stijl.Rand, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(4, 5, 4, 5), Cursor = Cursors.Hand, Background = Brushes.Transparent,
+            };
+            var g = new DockPanel();
+            var teken = new TextBlock { Text = ok ? "\u2713" : "\u2717", Width = 22, FontSize = 16, FontWeight = FontWeights.Bold, Foreground = ok ? Stijl.Goed : Stijl.Fout };
+            DockPanel.SetDock(teken, Dock.Left);
+            g.Children.Add(teken);
+            var tekst = new StackPanel();
+            tekst.Children.Add(new TextBlock { Text = $"{i + 1}. {e.Title}", FontWeight = FontWeights.SemiBold });
+            tekst.Children.Add(new TextBlock
+            {
+                Text = Lang.T("Your answer") + ": " + JouwAntwoord(e, invoer) + (ok ? "" : "    " + Lang.T("Right answer") + ": " + e.AnswerText),
+                TextWrapping = TextWrapping.Wrap, Foreground = ok ? Stijl.TekstZacht : Stijl.Fout,
+            });
+            g.Children.Add(tekst);
+            rij.Child = g;
+            rij.MouseLeftButtonUp += (_, _) => ToonUitwerking(e, invoer, ok, detail);
+            _eindDeel.Children.Add(rij);
+        }
+        _eindDeel.Children.Add(detail);
+        var fout = _antwoorden.FirstOrDefault(a => !a.Ok);
+        var eerste = fout.E is null ? _antwoorden[0] : fout;
+        ToonUitwerking(eerste.E, eerste.Invoer, eerste.Ok, detail);
+    }
+
+    void ToonUitwerking(Exercise e, string invoer, bool ok, StackPanel detail)
+    {
+        _e = e;
+        Teken();
+        detail.Children.Clear();
+        detail.Children.Add(Stijl.Sectie(e.Title));
+        detail.Children.Add(new TextBlock { Text = e.Question, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 4) });
+        foreach (var gv in e.Given) detail.Children.Add(new TextBlock { Text = gv, Foreground = Stijl.TekstZacht, TextWrapping = TextWrapping.Wrap });
+        foreach (var st in e.Solution)
+            detail.Children.Add(new TextBlock { Text = st, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 12.5, Margin = new Thickness(0, 2, 0, 2) });
+        detail.Children.Add(new TextBlock
+        {
+            Text = Lang.T("Answer") + ": " + e.AnswerText + "    " + Lang.T("Your answer") + ": " + JouwAntwoord(e, invoer),
+            FontWeight = FontWeights.SemiBold, Foreground = ok ? Stijl.Goed : Stijl.Fout, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap,
+        });
+    }
 
     /// <summary>The truss with node names, supports, loads in kN and the sizes; the asked member or node in orange.</summary>
     void Teken()

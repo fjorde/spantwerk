@@ -353,7 +353,10 @@ public static class DesignGenerator
         // cantilever: hogging moment, so 'Pratt' puts the diagonals in tension towards the support
         Web(t, bot, top, pattern, pattern == "Howe" ? 0 : N);
         t.AddMember(bot[k], top[k]);
-        t.AddNode("V1", xLinks, 0); t.AddNode("V3", 0, 0); t.AddNode("V2", xSteun, 0);
+        // the two left legs stand on the ends of the left base plate (not only xLinks apart): an A-frame as wide as the plate
+        // allows. With the feet 30 mm apart the whole roof swayed sideways (αcr 0.12 in 3D, 0.2 with the earlier optimizer).
+        double xVoet = e.Grondplaten.Count > 0 ? Math.Max(xLinks, e.Grondplaten.OrderBy(g => g.X0).First().X1 - 0.01) : xLinks;
+        t.AddNode("V1", xVoet, 0); t.AddNode("V3", 0, 0); t.AddNode("V2", xSteun, 0);
         t.AddMember("V1", "B0"); t.AddMember("V3", "B0"); t.AddMember("V2", $"B{k}");
         foreach (var v in new[] { "V1", "V2", "V3" }) t.AddSupport(v, "scharnier");
         t.AddLoad($"B{N}", 0, -e.Massa * G / 1000.0);

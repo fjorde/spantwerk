@@ -16,6 +16,8 @@ public class WelcomeScreen : Grid
     public event Action? OpenFile;
     public event Action<string>? OpenRecent;
     public event Action<string?>? SimulationLab;
+    /// <summary>Learn part: "lesson", "practice", "test" or "tour".</summary>
+    public event Action<string>? Learn;
     public event Action? Close;
 
     readonly StackPanel _recent = new();
@@ -76,6 +78,14 @@ public class WelcomeScreen : Grid
         maak.Children.Add(Tegel(Stijl.IGenerator, "Truss generator", "Warren, Pratt, Howe, K-truss, Fink or arch with your own span and height.", () => Generator?.Invoke(null)));
         maak.Children.Add(Tegel(Stijl.IOpenen, "Open a project", "A .vwp file from Spantwerk or VakwerkFBD.", () => OpenFile?.Invoke()));
         inhoud.Children.Add(maak);
+
+        inhoud.Children.Add(Kop("Learn  (theory, practice and a practice test with a grade)"));
+        var leer = new WrapPanel();
+        leer.Children.Add(Tegel(Stijl.IInfo, "How it is calculated", "The theory in chapters: equilibrium, method of joints and sections, stress, buckling, bolts.", () => Learn?.Invoke("lesson")));
+        leer.Children.Add(Tegel(Stijl.IRekenen, "Practice", "A new small truss each time with a question, hints and the worked solution.", () => Learn?.Invoke("practice")));
+        leer.Children.Add(Tegel(Stijl.IRapport, "Practice test", "Ten questions, no hints, then your score, a grade and the worked solutions.", () => Learn?.Invoke("test")));
+        leer.Children.Add(Tegel(Stijl.IPlay, "Tour", "From an idea to a built truss in ten steps, on the KUBO template.", () => Learn?.Invoke("tour")));
+        inhoud.Children.Add(leer);
 
         inhoud.Children.Add(Kop("Build from a project template  (SEM1, with the requirements of the project booklet)"));
         var proj = new WrapPanel();

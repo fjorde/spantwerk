@@ -4,7 +4,8 @@ using System.Windows.Media;
 
 namespace VakwerkFBD.App;
 
-/// <summary>Learning: the lesson material "How it is calculated", practice for the test and the guided tour.</summary>
+/// <summary>Learning, a part of its own (the Learn tab and the start screen): the lesson material "How it is calculated", practice,
+/// the practice test with a grade and the guided tour.</summary>
 public partial class MainWindow
 {
     TabControl? _lint;
@@ -17,6 +18,8 @@ public partial class MainWindow
     }
 
     void DlgOefenen() => new PracticeWindow(this).Show();
+
+    void DlgOefentoets() => new PracticeWindow(this, toets: true).Show();
 
     void Rondleiding()
     {
@@ -59,9 +62,9 @@ public partial class MainWindow
             new(T("Build it", "Bouwen"), T("Report tab: the calculation report, the bill of materials and cutting list, the assembly guide with the measuring plan, workshop drawings A3 and, on a PC with SolidWorks, the bolted SolidWorks model.",
                                         "Tabblad Rapport: het rekenverslag, de stuklijst en snijlijst, de montagehandleiding met het meetplan, werktekeningen A3 en, op een pc met SolidWorks, het geboute SolidWorks-model."),
                 4, T("Assembly guide", "Montagehandleiding"), Montagehandleiding),
-            new(T("Learn", "Leren"), T("Report > Learn: 'How it is calculated' explains the theory with numbers from your own design, and Practice gives exercises for the test with hints and worked solutions. Good luck!",
-                                    "Rapport > Leren: 'Zo wordt er gerekend' legt de theorie uit met getallen uit je eigen ontwerp, en Oefenen geeft opgaven voor de toets met hints en uitwerkingen. Succes!"),
-                4, T("Start practising", "Begin met oefenen"), DlgOefenen),
+            new(T("Learn", "Leren"), T("Learn tab: 'How it is calculated' explains the theory with numbers from your own design, Practice gives exercises with hints and worked solutions, and the Practice test asks ten questions and gives a grade. Good luck!",
+                                    "Tabblad Leren: 'Zo wordt er gerekend' legt de theorie uit met getallen uit je eigen ontwerp, Oefenen geeft opgaven met hints en uitwerkingen, en de Oefentoets stelt tien vragen en geeft een cijfer. Succes!"),
+                5, T("Start practising", "Begin met oefenen"), DlgOefenen),
         };
     }
 }

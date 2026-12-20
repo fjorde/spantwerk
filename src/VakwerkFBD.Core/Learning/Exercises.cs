@@ -201,6 +201,19 @@ public static class Exercises
         }
     }
 
+    /// <summary>A practice test: n questions, the kinds spread evenly (each kind about n / 5 times) in a random order, each on its own
+    /// truss. The same seed gives the same test.</summary>
+    public static List<Exercise> Exam(int seed, bool dutch, int n = 10)
+    {
+        var rng = new Random(seed);
+        var soorten = Enum.GetValues<ExerciseKind>();
+        var lijst = Enumerable.Range(0, n).Select(i => soorten[i % soorten.Length]).OrderBy(_ => rng.Next()).ToList();
+        return lijst.Select(k => Generate(rng.Next(1, int.MaxValue), k, dutch)).ToList();
+    }
+
+    /// <summary>Dutch school grade from the number right: 1 + 9 × right / total, one decimal (10 = all right, 5.5 = pass).</summary>
+    public static double Grade(int right, int total) => total <= 0 ? 1 : Math.Round(1 + 9.0 * right / total, 1);
+
     /// <summary>Is the given answer right? Numbers with a point or a comma; for a choice the index as text.</summary>
     public static bool Check(Exercise e, string input)
     {

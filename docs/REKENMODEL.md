@@ -408,7 +408,7 @@ Zonder knoopplaten (2D) klemt in elke knoop één bout alle staven die daar same
 - **Dwarskracht per snijvlak:** de vectorsom van de staafkrachten aan één kant van het vlak. Waar de knooplast en de oplegreactie de stapel binnenkomen is niet bekend. Spantwerk probeert daarom beide uitersten (alles onderaan, alles bovenaan) en neemt het ongunstigste.
 - **Weerstand per snijvlak:** α_v · fub · A_s / γM2.
 - **Vulringen dikker dan d/3:** de weerstand wordt verlaagd met β_p = 9d / (8d + 3 t_p) ≤ 1 (EN 1993-1-8 3.6.1(12)).
-- **Stuik:** van elke staaf op de bout, als paragraaf 6 met één bout.
+- **Stuik:** van elke staaf op de bout, als paragraaf 6 met één bout. De optimalisator neemt deze eis mee (paragraaf 19).
 
 Niet meegenomen: buiging van de bout over een hoge stapel. Daarom is een lage stapel beter.
 
@@ -785,11 +785,29 @@ Bestanden: `Design/Optimizer.cs` en `Design/DesignGenerator.cs`.
 - houdt het ontwerp op de beschikbare platen (eventueel staven naar het andere metaal);
 - dwingt de projecteisen af (bij KUBO beide metalen, met minimumaandelen).
 
+**Direct gebout (geen knoopplaten).** Dan kunnen alleen hoeken en strips plat op elkaar gebout worden (`BoltedAssembly`). Een 2L, 2U, U of koker kan in de knoop niet aan de andere staven vast. De optimalisator kiest in dat geval alleen uit hoek en strip (`Optimizer.ForJoints`) en zet dat in het logboek. Met knoopplaten blijven alle vormen toegestaan.
+
+In het geboute 2D-model hangt elk staafeinde aan de ene bout van zijn knoop (paragraaf 8). Daarom moet elke staaf ook de stuik op één bout halen: |N_Ed| ≤ F_b,Rd met één bout, dezelfde toets als de knoopbouten in Toetsen. Zonder deze eis gaf F6 ontwerpen die in Toetsen op stuik van de knoopbout afkeurden (tot 1,9 keer te zwaar belast), en de oude 2L-ontwerpen leken alleen sterk omdat de knoopbouten bij 2L niet getoetst konden worden.
+
+Gevolgen:
+
+- Octatube, alleen hoeken: P5 in de Monte-Carlo van 52 naar 93 kg.
+- Mammoet: de staven bij de voet dragen meer dan één M5-bout in stuik kan hebben in plaat van 1 tot 2 mm. Er is dan geen geldig ontwerp met alleen knoopbouten. De optimalisator meldt welke staven het zijn en raadt knoopplaten, een grotere bout of een andere vorm aan.
+
 **Generator.** Maakt veel indelingen van de geometrie (patronen, aantallen vakken, torens), optimaliseert ze allemaal parallel en rangschikt ze op massa. Een ontwerp is geldig als:
 
 - de sterkte voldoet;
 - de doorbuiging voldoet;
 - αcr,globaal > 1.
+
+**Octatube: de linkerpoten.** De twee linkerpoten staan op de uiteinden van de linker voetplaat (x = 0 en 140 mm), ook als de onderrand dichter bij de rand begint. Eerder stonden de voeten maar 30 mm uit elkaar. Zo'n smalle bok van 710 mm hoog houdt het dak zijwaarts bijna niet tegen. Effect op het eerste ontwerp van de generator (alleen hoeken):
+
+| | αcr,globaal oud | αcr,globaal nieuw | P5 oud | P5 nieuw |
+|---|---|---|---|---|
+| 2D | 2,1 | 18,6 | 94 kg | 84 kg |
+| 3D (2 vlakken, 250 mm) | 0,12 | 3,3 | 12 kg | 95 kg |
+
+In 2D was het oude ontwerp sterk genoeg maar gevoelig voor zijdelings uitwijken. In 3D bezweek het als geheel, ver onder de testlast.
 
 ---
 

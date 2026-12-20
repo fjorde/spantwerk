@@ -88,9 +88,7 @@ public class RobustGlobalBucklingTests
     [Fact]
     public void Octatube_3D_buckles_as_a_whole_far_below_what_the_members_carry()
     {
-        var e = VakwerkFBD.Core.Project.Requirements.Default("Octatube");
-        var t = DesignGenerator.Layouts(e, 1, true)[0].Model;
-        t.Eisen = e.Clone();
+        var t = SmalleOctatube.Maak(true);
         var a = new AnalysisSettings();
         var m = Optimizer.Run(t, Optimizer.Steel, a, new OptimizerSettings()).Model;
         double ag = VakwerkFBD.Core.Design.StabilityCheck.AlphaCrGlobal(m, Optimizer.Steel, a, VakwerkFBD.Core.Solver.JointType.SemiRigid);
@@ -121,14 +119,53 @@ public class RobustGlobalBucklingTests
     [Fact]
     public void Quick_global_alpha_is_close_to_the_full_analysis()
     {
-        var e = VakwerkFBD.Core.Project.Requirements.Default("Octatube");
-        var t = DesignGenerator.Layouts(e, 1, false)[0].Model;
-        t.Eisen = e.Clone();
+        var t = SmalleOctatube.Maak(false);
         var a = new AnalysisSettings();
         var m = Optimizer.Run(t, Optimizer.Steel, a, new OptimizerSettings()).Model;
         var jt = VakwerkFBD.Core.Solver.JointType.SemiRigid;
         double quick = VakwerkFBD.Core.Design.StabilityCheck.AlphaCrGlobal(m, Optimizer.Steel, a, jt);
         double full = VakwerkFBD.Core.Design.StabilityCheck.AlphaCrGlobal(m, Optimizer.Steel, a, jt, 0);
         Assert.InRange(quick / full, 1.0 - 1e-6, 1.10);         // fewer elements: a little stiffer, within 10 %
+    }
+}
+
+/// <summary>The first Octatube layout as the generator built it before the left legs were spread over the base plate: the feet
+/// 30 mm apart, so the roof sways as a whole (αcr far below 1 in 3D). The tests of the global buckling use it on purpose.</summary>
+static class SmalleOctatube
+{
+    public static Model.Truss Maak(bool d3)
+    {
+        var e = VakwerkFBD.Core.Project.Requirements.Default("Octatube");
+        var t = DesignGenerator.Layouts(e, 1, false)[0].Model;
+        t.Eisen = e.Clone();
+        t.MoveNode("V1", new Model.Vec3(t.P("B0").X, 0, 0));
+        if (!d3) return t;
+        var t3 = DesignGenerator.To3D(t, DesignGenerator.PlaneSpacings(1)[0]);
+        t3.Eisen = e.Clone();
+        return t3;
+    }
+}
+
+/// <summary>The generated (wide) Octatube does not sway: αcr well above 1 in 3D and above 3 in 2D, and it holds the test load.</summary>
+public class OctatubeLegTests
+{
+    [Xunit.Fact]
+    public void The_wide_left_legs_keep_the_Octatube_roof_from_swaying()
+    {
+        var e = VakwerkFBD.Core.Project.Requirements.Default("Octatube");
+        var a = new AnalysisSettings();
+        var jt = VakwerkFBD.Core.Solver.JointType.SemiRigid;
+        foreach (bool d3 in new[] { false, true })
+        {
+            var t = DesignGenerator.Layouts(e, 1, d3)[0].Model;
+            t.Eisen = e.Clone();
+            Xunit.Assert.True(t.P("V1").X - t.P("V3").X > 0.1);                       // the feet use the base plate
+            var m = Optimizer.Run(t, Optimizer.Steel, a, new OptimizerSettings()).Model;
+            double ag = VakwerkFBD.Core.Design.StabilityCheck.AlphaCrGlobal(m, Optimizer.Steel, a, jt);
+            Xunit.Assert.True(ag > (d3 ? 2 : 3), $"{(d3 ? "3D" : "2D")}: αcr {ag:0.00}");
+            double ag0 = VakwerkFBD.Core.Design.StabilityCheck.AlphaCrGlobal(Optimizer.Run(SmalleOctatube.Maak(d3), Optimizer.Steel, a, new OptimizerSettings()).Model, Optimizer.Steel, a, jt);
+            Xunit.Assert.True(ag > 2 * ag0, $"{ag:0.00} vs narrow {ag0:0.00}");
+            Xunit.Assert.True(Robustness.Run(m, Optimizer.Steel, a, new SheetSettings(), new RobustSettings { Samples = 100 }).P5 >= 70);
+        }
     }
 }

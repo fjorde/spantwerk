@@ -150,6 +150,8 @@ public static class Lang
     // ------------------------------------------------------------------ patterns (texts with numbers / names)
     static readonly (Regex, string)[] Patronen =
     {
+        (new(@"^(.+): no angle or strip can carry the force in bearing on the one M(\d+) node bolt\. Use gusset plates at these nodes \(Loads & safety > Joints\), a bigger bolt, or a layout with smaller forces in these members\.$"), "$1: geen hoek of strip kan de kracht in stuik op de ene M$2-knoopbout dragen. Gebruik knoopplaten in deze knopen (Lasten & veiligheid > Knopen), een grotere bout of een vorm met kleinere krachten in deze staven."),
+        (new(@"^Only angles and strips: the members are bolted directly onto each other \(no gusset plates\), so (.+) cannot be joined at the nodes\.$"), "Alleen hoeken en strips: de staven worden direct op elkaar gebout (geen knoopplaten), dus $1 kunnen niet in de knopen verbonden worden."),
         (new(@"^The highest stack \(node (.+)\) is (\S+) mm: the bolts must be at least (\S+) mm long\.$"), "De hoogste stapel (knoop $1) is $2 mm: de bouten moeten minstens $3 mm lang zijn."),
         (new(@"^The deflection per kg is from the load on the drawing \((\S+) kg\) and scaled linearly to the load steps; self-weight and bolt slip are included\.$"), "De doorzakking per kg komt van de last op de tekening ($1 kg) en is lineair geschaald naar de laststappen; eigen gewicht en boutspeling zijn meegenomen."),
         (new(@"^failed at (\S+) kg; predicted 5 % (\S+) kg, 50 % (\S+) kg: (.+)$"), "bezweken bij $1 kg; voorspeld 5 % $2 kg, 50 % $3 kg: $4"),
@@ -1099,5 +1101,26 @@ public static class Lang
         ["Type a number (a comma or a point both work)."] = "Typ een getal (een komma of een punt mag allebei).",
         ["Choose an answer."] = "Kies een antwoord.",
         ["Check answer"] = "Controleer",
+        ["Next"] = "Volgende",
+        ["Finish"] = "Afronden",
+        ["Review"] = "Nakijken",
+        ["Theory"] = "Theorie",
+        ["Guide"] = "Wegwijs",
+        ["Practice test"] = "Oefentoets",
+        ["Practice\ntest"] = "Oefen-\ntoets",
+        ["New test"] = "Nieuwe toets",
+        ["Your answer"] = "Jouw antwoord",
+        ["Right answer"] = "Goede antwoord",
+        ["Test finished"] = "Toets klaar",
+        ["Question {0} of {1}"] = "Vraag {0} van {1}",
+        ["How it is calculated"] = "Zo wordt er gerekend",
+        ["Pass. Look at the questions you got wrong below."] = "Voldoende. Bekijk hieronder de vragen die fout gingen.",
+        ["Not a pass yet. Practise the kinds you got wrong and take a new test."] = "Nog onvoldoende. Oefen de soorten die fout gingen en maak een nieuwe toets.",
+        ["Ten questions of every kind, one answer each and no hints; at the end the score, a grade and the worked solutions"] = "Tien vragen van elke soort, één antwoord per vraag en geen hints; aan het eind de score, een cijfer en de uitwerkingen",
+        ["Learn  (theory, practice and a practice test with a grade)"] = "Leren  (theorie, oefenen en een oefentoets met cijfer)",
+        ["The theory in chapters: equilibrium, method of joints and sections, stress, buckling, bolts."] = "De theorie in hoofdstukken: evenwicht, knopenmethode en snedemethode, spanning, knik, bouten.",
+        ["A new small truss each time with a question, hints and the worked solution."] = "Steeds een nieuw klein vakwerk met een vraag, hints en de uitwerking.",
+        ["Ten questions, no hints, then your score, a grade and the worked solutions."] = "Tien vragen, geen hints, daarna je score, een cijfer en de uitwerkingen.",
+        ["From an idea to a built truss in ten steps, on the KUBO template."] = "Van idee tot gebouwd spant in tien stappen, op het KUBO-sjabloon.",
     };
 }

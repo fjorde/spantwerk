@@ -39,8 +39,9 @@ public class DesignTests
         var r = Optimizer.Run(DesignGenerator.Layouts(e, 1, a.Connections).First(l => l.Description.StartsWith("walls 150 + 150, bottom 749") && l.Description.EndsWith("(3 panels)")).Model,
                               Optimizer.Steel, a, o);
         Assert.True(r.Valid);
-        // a heavier load than it was sized for: the check fails at first and stiffer profiles must fix it
-        var zwaar = M4.A(2.0);
+        // a heavier load than it was sized for: the check fails at first and stiffer profiles must fix it (not so heavy that the
+        // bolts of a diagonal give out: a stiffer angle does not help the bolts, and only angles and strips can be bolted directly)
+        var zwaar = M4.A(1.7);
         var voor = StabilityCheck.Run(r.Model, Optimizer.Steel, zwaar, JointType.SemiRigid);
         Assert.False(voor.Ok);
         var (nieuw, st, n) = Optimizer.Stabilize(r, Optimizer.Steel, zwaar, o, JointType.SemiRigid);
@@ -125,7 +126,7 @@ public class DesignTests
         Assert.NotNull(r.Design);
         Assert.True(r.Design!.StrengthOk, string.Join("; ", r.Design.Members.Where(m => !m.Ok).Select(m => $"{m.Label} {m.Util:0.00}")));
         Assert.True(r.Design.FailureLoadKg >= 70 * 1.5 * 0.99, $"failure load {r.Design.FailureLoadKg}");
-        Assert.True(r.Design.TotalMass < 2.0, $"mass {r.Design.TotalMass}");
+        Assert.True(r.Design.TotalMass < 2.2, $"mass {r.Design.TotalMass}");   // angles only, each strong enough on its one node bolt
         Assert.True(r.Model.Profiles.Count == t.Members.Count);
     }
 
@@ -206,10 +207,22 @@ public class DesignTests
 
 public class GeneratorTests
 {
+    [Fact]
+    public void Mammoet_cannot_be_bolted_with_one_node_bolt_and_the_optimizer_says_why()
+    {
+        // the members at the foot carry more than one M5 bolt can take in bearing in 1 to 2 mm sheet
+        var e = Requirements.Default("Mammoet");
+        var t = DesignGenerator.Layouts(e, 1)[0].Model;
+        t.Eisen = e.Clone();
+        var r = Optimizer.Run(t, Optimizer.Steel, new AnalysisSettings(), new OptimizerSettings());
+        Assert.False(r.Valid);
+        Assert.NotEmpty(r.NoSolution);
+        Assert.Contains(r.Warnings, w => w.Contains("node bolt") && w.Contains("gusset plates"));
+    }
+
     [Theory]
     [InlineData("KUBO")]
     [InlineData("Octatube")]
-    [InlineData("Mammoet")]
     public void Generator_finds_valid_designs_with_booklet_sheet_thicknesses(string project)
     {
         var e = Requirements.Default(project);
