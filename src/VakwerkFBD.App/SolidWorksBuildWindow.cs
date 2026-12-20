@@ -199,7 +199,7 @@ public class SolidWorksBuildWindow : Window
             Check(ok, s);
         }
         else if (s.Contains("Parts list: ") && s.Contains("quantities")) Check(true, s[(s.IndexOf("Parts list: ") )..]);
-        else if (s.Contains("Balloons: ")) Check(s.Contains("without a number 0"), s[s.IndexOf("Balloons: ")..]);
+        else if (s.Contains("Balloons: ")) Check(s.Contains("other text 0") || s.Contains("without a number 0"), s[s.IndexOf("Balloons: ")..]);
         else if (s.Contains("design table drives")) Check(true, s.Trim().Substring(s.Trim().IndexOf(' ') + 1));
     }
 
@@ -226,6 +226,7 @@ public class SolidWorksBuildWindow : Window
             case 0: Zet(true, Lang.T("Model built and checked.") + (_paden.Count > 0 ? $" {Lang.T("Drawings")}: {_paden.Count}." : "")); break;
             case 2: Zet(false, "This truss cannot be built as a bolted model (see the problems)."); break;
             case 3: Zet(false, "The model was built but did not pass all checks (see above)."); break;
+            case 4: Zet(false, "Nothing was built: see the problem above."); break;
             default: Zet(false, $"The builder stopped with an error (code {code}); see the log."); break;
         }
         _proc?.Dispose();

@@ -348,6 +348,7 @@ public static class Lang
         ["Stopped. SolidWorks may still have the unfinished model open."] = "Gestopt. SolidWorks kan het onafgemaakte model nog open hebben.",
         ["This truss cannot be built as a bolted model (see the problems)."] = "Dit vakwerk kan niet als gebout model gebouwd worden (zie de problemen).",
         ["The model was built but did not pass all checks (see above)."] = "Het model is gebouwd maar haalt niet alle controles (zie boven).",
+        ["Nothing was built: see the problem above."] = "Er is niets gebouwd: zie het probleem hierboven.",
         ["Bolted model in SolidWorks (angles, M5 bolts, mates) with checks, parts list and workshop drawings"] =
             "Gebout model in SolidWorks (hoekprofielen, M5-bouten, mates) met controles, stuklijst en werktekeningen",
         ["Output folder"] = "Uitvoermap", ["Browse..."] = "Bladeren...", ["Drawings"] = "Tekeningen", ["Build"] = "Bouwen", ["Stop"] = "Stoppen",
