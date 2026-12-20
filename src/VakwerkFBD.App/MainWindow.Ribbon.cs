@@ -148,6 +148,10 @@ public partial class MainWindow
                 Stijl.Knop(Stijl.IExport, "Solid-\nWorks", "STEP file with the profiles as solids and a macro with the centre lines", OpslaanSolidWorks),
                 Stijl.Knop("", "Build in\nSolidWorks", "Bolted model in SolidWorks (angles, M5 bolts, mates) with checks, parts list and workshop drawings",
                     () => new SolidWorksBuildWindow(this, _t, string.IsNullOrWhiteSpace(_t.Title) ? "Spant" : _t.Title).Show())),
+            Stijl.Groep("Learn",
+                Stijl.Knop(Stijl.IInfo, "How it is\ncalculated", "The theory in chapters, each with an example from your own design", DlgLesstof),
+                Stijl.Knop(Stijl.IRekenen, "Practice", "Exercises for the test: reactions, member forces, tension or compression, stress and buckling, with hints and worked solutions", DlgOefenen),
+                Stijl.Knop(Stijl.IPlay, "Tour", "A guided tour through Spantwerk in ten steps", Rondleiding)),
             Stijl.Groep("Help",
                 Stijl.Knop(Stijl.IInfo, "How it\nworks", "Short guide", () => ToonUitleg(true)),
                 Stijl.Knop(Stijl.ILabel, "Shortcuts", "Keyboard shortcuts", Sneltoetsen),
@@ -177,6 +181,7 @@ public partial class MainWindow
                 })));
 
         var tabs = new TabControl { Background = Stijl.Paneel, BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Stijl.Rand, Padding = new Thickness(2, 4, 2, 0) };
+        _lint = tabs;
         foreach (var (kop, inhoud) in new (string, UIElement)[] { ("Design", ontwerp), ("Analysis", berekenen), ("Optimize", optimaliseren), ("View", beeld), ("Report", rapport), ("Settings", instellingen) })
             tabs.Items.Add(new TabItem
             {
