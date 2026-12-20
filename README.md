@@ -25,13 +25,13 @@ rekenen in gecompileerde code. Projectbestanden (.vwp) zijn uitwisselbaar met de
 | **Montagehandleiding en meetplan** (Rapport > Assembly guide): onderdelen, bouten klaarleggen, montagevolgorde, knoopkaarten met de laagvolgorde op de bout, controlematen en laststappen met de verwachte doorzakking | |
 | **Werktekeningen A3 zonder SolidWorks** (Rapport > Workshop drawings): per soort stuk de vlakke strook met zetlijnen, gaten en uitsparingen, bemaat en op schaal, met stukkenlijst en titelblok | |
 | **Bouwen in SolidWorks** (Rapport > Build in SolidWorks): gebout model met hoeken, bouten en mates, controles, stuklijst en werkplaatstekeningen; alleen op een pc met SolidWorks | |
-| **Leren** (Rapport > Learn): lesstof "Zo wordt er gerekend" in hoofdstukken met voorbeelden uit je eigen ontwerp, **oefenen voor de toets** (oplegreacties, staafkrachten, trek of druk, spanning, knik; met hints en uitwerking) en een **rondleiding** in tien stappen | getest (oefenopgaven tegen de rekenkern) |
+| **Leren**, een eigen onderdeel (tabblad Leren en een blok op het startscherm): lesstof "Zo wordt er gerekend" in hoofdstukken met voorbeelden uit je eigen ontwerp, de handberekening, **oefenen** (oplegreacties, staafkrachten, trek of druk, spanning, knik; met hints en uitwerking), een **oefentoets** van tien vragen zonder hints met cijfer en nakijken, en een **rondleiding** in tien stappen | getest (oefenopgaven tegen de rekenkern) |
 | Lint met tabbladen Vakwerk / Berekenen / Beeld / Rapport, eigenschappenpaneel, ongedaan maken | |
 | Logo, programmapictogram en installer (Inno Setup) | |
 
 ## Overgezet uit de Python-versie
 
-Alles uit VakwerkFBD 3.3 zit nu in Spantwerk (zelfde .vwp-bestanden): testdagvoorspelling, robuustheid en simulatielab op alle kernen, knipplan en staal/alu-verdeling, lastgevallen (EN 1990), eigen gewicht, eigenfrequenties, raamwerkanalyse (N + M), handberekening per staaf, Ritter-controle, logische namen, rekenverslag (afdrukken als PDF), werktekeningen via Build in SolidWorks en als A3 zonder SolidWorks, assemblagehandleiding en meetplan, testresultaat en eigen trekproef, lesstof, oefenen voor de toets en de rondleiding.
+Alles uit VakwerkFBD 3.3 zit nu in Spantwerk (zelfde .vwp-bestanden): testdagvoorspelling, robuustheid en simulatielab op alle kernen, knipplan en staal/alu-verdeling, lastgevallen (EN 1990), eigen gewicht, eigenfrequenties, raamwerkanalyse (N + M), handberekening per staaf, Ritter-controle, logische namen, rekenverslag (afdrukken als PDF), werktekeningen via Build in SolidWorks en als A3 zonder SolidWorks, assemblagehandleiding en meetplan, testresultaat en eigen trekproef, lesstof, oefenen, de oefentoets en de rondleiding.
 
 ## Bouwen en installeren
 

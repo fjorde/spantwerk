@@ -416,6 +416,16 @@ public partial class MainWindow
             _welkom.OpenFile += () => Openen();
             _welkom.OpenRecent += OpenFile;
             _welkom.SimulationLab += p => OpenSimLab(p);
+            _welkom.Learn += k =>
+            {
+                switch (k)
+                {
+                    case "lesson": VerbergWelkom(); ToonTab(5); DlgLesstof(); break;
+                    case "practice": DlgOefenen(); break;
+                    case "test": DlgOefentoets(); break;
+                    default: VerbergWelkom(); ToonTab(5); Rondleiding(); break;
+                }
+            };
             _welkom.Close += VerbergWelkom;
             _root.Children.Add(_welkom);
         }

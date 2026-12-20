@@ -41,4 +41,17 @@ public class ExerciseTests
         Assert.False(Exercises.Check(e, (e.Answer * 1.2 + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)));
         Assert.False(Exercises.Check(e, "abc"));
     }
+
+    [Fact]
+    public void A_practice_test_has_every_kind_twice_and_a_grade()
+    {
+        var a = Exercises.Exam(5, true);
+        var b = Exercises.Exam(5, true);
+        Assert.Equal(10, a.Count);
+        Assert.All(Enum.GetValues<ExerciseKind>(), k => Assert.Equal(2, a.Count(e => e.Kind == k)));
+        Assert.Equal(a.Select(e => e.Question), b.Select(e => e.Question));
+        Assert.Equal(10, Exercises.Grade(10, 10));
+        Assert.Equal(1, Exercises.Grade(0, 10));
+        Assert.Equal(5.5, Exercises.Grade(5, 10));
+    }
 }

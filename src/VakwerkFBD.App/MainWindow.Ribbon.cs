@@ -148,15 +148,22 @@ public partial class MainWindow
                 Stijl.Knop(Stijl.IExport, "Solid-\nWorks", "STEP file with the profiles as solids and a macro with the centre lines", OpslaanSolidWorks),
                 Stijl.Knop("", "Build in\nSolidWorks", "Bolted model in SolidWorks (angles, M5 bolts, mates) with checks, parts list and workshop drawings",
                     () => new SolidWorksBuildWindow(this, _t, string.IsNullOrWhiteSpace(_t.Title) ? "Spant" : _t.Title).Show())),
-            Stijl.Groep("Learn",
-                Stijl.Knop(Stijl.IInfo, "How it is\ncalculated", "The theory in chapters, each with an example from your own design", DlgLesstof),
-                Stijl.Knop(Stijl.IRekenen, "Practice", "Exercises for the test: reactions, member forces, tension or compression, stress and buckling, with hints and worked solutions", DlgOefenen),
-                Stijl.Knop(Stijl.IPlay, "Tour", "A guided tour through Spantwerk in ten steps", Rondleiding)),
             Stijl.Groep("Help",
                 Stijl.Knop(Stijl.IInfo, "How it\nworks", "Short guide", () => ToonUitleg(true)),
                 Stijl.Knop(Stijl.ILabel, "Shortcuts", "Keyboard shortcuts", Sneltoetsen),
                 Stijl.Knop(Stijl.IUndo, "Updates", "Look for a newer version of Spantwerk", () => ZoekUpdate(true)),
                 Stijl.Knop(Stijl.IInfo, "About", $"About {AppInfo.Naam}", Over)));
+
+        var leren = Rij(
+            Stijl.Groep("Theory",
+                Stijl.Knop(Stijl.IInfo, "How it is\ncalculated", "The theory in chapters, each with an example from your own design", DlgLesstof, accent: true),
+                Stijl.Knop(Stijl.IRekenen, "Hand\ncalculation", "The member check written out step by step with the real numbers, and the statics check with the method of sections (Ritter)", DlgHandberekening)),
+            Stijl.Groep("Practice",
+                Stijl.Knop(Stijl.IRekenen, "Practice", "Exercises for the test: reactions, member forces, tension or compression, stress and buckling, with hints and worked solutions", DlgOefenen),
+                Stijl.Knop(Stijl.IRapport, "Practice\ntest", "Ten questions of every kind, one answer each and no hints; at the end the score, a grade and the worked solutions", DlgOefentoets)),
+            Stijl.Groep("Guide",
+                Stijl.Knop(Stijl.IPlay, "Tour", "A guided tour through Spantwerk in ten steps", Rondleiding),
+                Stijl.Knop(Stijl.IInfo, "How it\nworks", "Short guide", () => ToonUitleg(true))));
 
         var instellingen = Rij(
             Stijl.Groep("Language",
@@ -182,7 +189,7 @@ public partial class MainWindow
 
         var tabs = new TabControl { Background = Stijl.Paneel, BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Stijl.Rand, Padding = new Thickness(2, 4, 2, 0) };
         _lint = tabs;
-        foreach (var (kop, inhoud) in new (string, UIElement)[] { ("Design", ontwerp), ("Analysis", berekenen), ("Optimize", optimaliseren), ("View", beeld), ("Report", rapport), ("Settings", instellingen) })
+        foreach (var (kop, inhoud) in new (string, UIElement)[] { ("Design", ontwerp), ("Analysis", berekenen), ("Optimize", optimaliseren), ("View", beeld), ("Report", rapport), ("Learn", leren), ("Settings", instellingen) })
             tabs.Items.Add(new TabItem
             {
                 Header = new TextBlock { Text = kop, FontSize = 13, Margin = new Thickness(8, 1, 8, 1) },
