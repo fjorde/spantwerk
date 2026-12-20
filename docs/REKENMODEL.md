@@ -800,6 +800,15 @@ Gevolgen:
 - de doorbuiging voldoet;
 - αcr,globaal > 1.
 
+**Octatube: de linkerpoten.** De twee linkerpoten staan op de uiteinden van de linker voetplaat (x = 0 en 140 mm), ook als de onderrand dichter bij de rand begint. Eerder stonden de voeten maar 30 mm uit elkaar. Zo'n smalle bok van 710 mm hoog houdt het dak zijwaarts bijna niet tegen. Effect op het eerste ontwerp van de generator (alleen hoeken):
+
+| | αcr,globaal oud | αcr,globaal nieuw | P5 oud | P5 nieuw |
+|---|---|---|---|---|
+| 2D | 2,1 | 18,6 | 94 kg | 84 kg |
+| 3D (2 vlakken, 250 mm) | 0,12 | 3,3 | 12 kg | 95 kg |
+
+In 2D was het oude ontwerp sterk genoeg maar gevoelig voor zijdelings uitwijken. In 3D bezweek het als geheel, ver onder de testlast.
+
 ---
 
 ## 20. Samenvatting van de grenzen van het model

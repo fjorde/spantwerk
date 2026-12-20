@@ -22,7 +22,8 @@ public class CheckReportStabilityTests
     [Fact]
     public void Octatube_passes_the_member_checks_but_not_stability()
     {
-        var t = Design("Octatube");
+        // the narrow left legs of the old generator (see SmalleOctatube): the generated layouts no longer sway
+        var t = Optimizer.Run(SmalleOctatube.Maak(false), Optimizer.Steel, A, new OptimizerSettings()).Model;
         var r = CheckReport.Run(t, Optimizer.Steel, A);
         Assert.All(r.Group(CheckReport.Member), x => Assert.True(x.Ok));
         var whole = r.Group(CheckReport.StabilityGroup).Single(x => x.Item == "whole truss");
