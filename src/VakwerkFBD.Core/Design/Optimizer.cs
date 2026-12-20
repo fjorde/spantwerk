@@ -204,6 +204,9 @@ public static class Optimizer
     {
         public readonly Dictionary<Member, (double t, double c)> D = new();
         public AnalysisSettings A1 = null!;                       // the settings with safety factor 1 (forces are design values)
+        /// <summary>The bolted model (2D, no gusset plates): every member end hangs on the one bolt of its node, so the member must
+        /// also carry its force in bearing on one bolt (the same check as the node bolts in CheckReport / NodeBoltCheck).</summary>
+        public ConnectionSettings? NodeBolt;
 
         public void Voeg(Member m, double nEd)
         {
@@ -218,6 +221,8 @@ public static class Optimizer
             bool trek = nt > 1e-12, druk = nc < -1e-12;
             if (trek && !Optimizer.Fits(c, nt, L, A1, maxUtil, sheets)) return false;
             if (druk && !Optimizer.Fits(c, nc, L, A1, maxUtil, sheets)) return false;
+            if (NodeBolt is not null && (trek || druk) && c.Profile.Vorm is "hoek" or "strip"
+                && Math.Max(nt, -nc) > maxUtil * Connections.EndCapacity(c.Profile, c.Material, NodeBolt).Bearing) return false;
             return trek || druk || Optimizer.Fits(c, 0, L, A1, maxUtil, sheets);
         }
     }
@@ -226,11 +231,32 @@ public static class Optimizer
     {
         var k = new Krachten { A1 = a.Clone() };
         k.A1.SafetyFactor = 1.0;
+        if (t.Dim == 2 && !a.Connections.GussetPlates && a.CheckConnections)
+        {
+            k.NodeBolt = a.Connections.Clone();
+            k.NodeBolt.BoltsPerEnd = 1;
+        }
         foreach (var kv in Forces(t, fallback, a)) k.Voeg(kv.Key, kv.Value * a.SafetyFactor);
         if (LoadSet.Of(t) is { HasCases: true } set)
             foreach (var c in set.Combinations(t, a.SafetyFactor).Where(c => c.Uls && !c.Booklet))
                 foreach (var kv in Forces(LoadSet.Loaded(t, c), fallback, LoadSet.SettingsFor(a, c))) k.Voeg(kv.Key, kv.Value);
         return k;
+    }
+
+    /// <summary>Shapes that can be bolted flat onto each other: with the members bolted directly together (no gusset plates) a 2L, 2U,
+    /// U or box cannot be joined at a node (BoltedAssembly), so only angles and strips are left.</summary>
+    public static readonly string[] FlatBolted = { "strip", "hoek" };
+
+    /// <summary>The settings with only the shapes that can be built with the joints of <paramref name="a"/>: without gusset plates
+    /// the allowed shapes are narrowed to angles and strips (unchanged when none of those is allowed, or with gusset plates).</summary>
+    public static OptimizerSettings ForJoints(OptimizerSettings o, AnalysisSettings a)
+    {
+        if (a.Connections.GussetPlates) return o;
+        var s = o.Shapes.Where(v => FlatBolted.Contains(v)).ToHashSet();
+        if (s.Count == 0 || s.SetEquals(o.Shapes)) return o;
+        var c = o.Clone();
+        c.Shapes = s;
+        return c;
     }
 
     /// <summary>Candidate lists for every combination of steel and aluminium sheet thickness.</summary>
@@ -254,6 +280,15 @@ public static class Optimizer
                                       CancellationToken ct = default, IProgress<string>? progress = null, List<Candidate>? candidates = null,
                                       List<(double steel, double alu, List<Candidate> cands)>? combos = null)
     {
+        // members bolted directly onto each other: only angles and strips (a 2L or U cannot be joined at a node without a gusset plate)
+        if (candidates is null && ForJoints(o, a) is var oj && !ReferenceEquals(oj, o))
+        {
+            var cj = combos?.Select(k => (k.steel, k.alu, k.cands.Where(c => oj.Shapes.Contains(c.Profile.Vorm)).ToList())).Where(k => k.Item3.Count > 0).ToList();
+            var rj = Run(t, fallback, a, oj, ct, progress, null, cj);
+            rj.Log.Insert(0, "Only angles and strips: the members are bolted directly onto each other (no gusset plates), so " +
+                             string.Join(", ", o.Shapes.Except(oj.Shapes).Select(v => v == "koker" ? "box" : v)) + " cannot be joined at the nodes.");
+            return rj;
+        }
         // 1 or 2 bolts per member end: 1 bolt saves the bolts (a quarter of the mass of a light truss), but an angle on one bolt is
         // loaded more off-centre and can need a bigger profile - so both are optimized and the lighter valid design is kept
         if (o.SingleBoltIfPossible && t.BoltsPerEnd() is null && a.Connections.BoltsPerEnd > 1)
@@ -500,6 +535,18 @@ public static class Optimizer
         if (o.RespectSheets && !res.FitsSheets) res.Warn("The design does not fit on the available sheets (all cut pieces).");
         if (res.NoSolution.Count > 0)
             res.Warn($"{res.NoSolution.Count} member(s) have no profile that is strong enough: " + string.Join(", ", res.NoSolution.Select(m => labels[m])));
+        if (res.NoSolution.Count > 0 && DesignForces(work, fallback, a) is { NodeBolt: { } nb } kn)
+        {
+            // which of them only fail on the bolt (bearing on the one node bolt, or on the bolts of the member end): those need
+            // gusset plates, a bigger bolt or smaller forces, not a bigger profile
+            kn.NodeBolt = null;
+            kn.A1 = kn.A1.Clone();
+            kn.A1.CheckConnections = false;
+            var bout = res.NoSolution.Where(m => cands.Any(c => kn.Fits(c, m, work.Length(m), o.MaxUtil, o.Sheets))).Select(m => labels[m]).ToList();
+            if (bout.Count > 0)
+                res.Warn($"{string.Join(", ", bout)}: no angle or strip can carry the force in bearing on the one M{nb.BoltDiameter} node bolt. " +
+                         "Use gusset plates at these nodes (Loads & safety > Joints), a bigger bolt, or a layout with smaller forces in these members.");
+        }
         return res;
     }
 
@@ -511,6 +558,7 @@ public static class Optimizer
     public static (OptimizerResult result, StabilityResult stability, int changes) Stabilize(OptimizerResult r, Materiaal fallback, AnalysisSettings a,
         OptimizerSettings o, Solver.JointType joints, int rounds = 8, CancellationToken ct = default)
     {
+        o = ForJoints(o, a);
         var work = r.Model.Clone();
         var st = StabilityCheck.Run(work, fallback, a, joints);
         if (st.Ok) return (r, st, 0);
@@ -575,7 +623,7 @@ public static class Optimizer
     public static List<OptimizerResult> SearchLayouts(Requirements e, Materiaal fallback, AnalysisSettings a, OptimizerSettings o,
                                                       int thoroughness = 1, int keep = 10, CancellationToken ct = default, IProgress<string>? progress = null)
     {
-        var quick = o.Clone();
+        var quick = ForJoints(o, a).Clone();
         quick.Iterations = 4;
         quick.RespectSheets = false;
         var combos = ThicknessCombos(quick);

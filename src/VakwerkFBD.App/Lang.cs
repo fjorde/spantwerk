@@ -150,6 +150,8 @@ public static class Lang
     // ------------------------------------------------------------------ patterns (texts with numbers / names)
     static readonly (Regex, string)[] Patronen =
     {
+        (new(@"^(.+): no angle or strip can carry the force in bearing on the one M(\d+) node bolt\. Use gusset plates at these nodes \(Loads & safety > Joints\), a bigger bolt, or a layout with smaller forces in these members\.$"), "$1: geen hoek of strip kan de kracht in stuik op de ene M$2-knoopbout dragen. Gebruik knoopplaten in deze knopen (Lasten & veiligheid > Knopen), een grotere bout of een vorm met kleinere krachten in deze staven."),
+        (new(@"^Only angles and strips: the members are bolted directly onto each other \(no gusset plates\), so (.+) cannot be joined at the nodes\.$"), "Alleen hoeken en strips: de staven worden direct op elkaar gebout (geen knoopplaten), dus $1 kunnen niet in de knopen verbonden worden."),
         (new(@"^The highest stack \(node (.+)\) is (\S+) mm: the bolts must be at least (\S+) mm long\.$"), "De hoogste stapel (knoop $1) is $2 mm: de bouten moeten minstens $3 mm lang zijn."),
         (new(@"^The deflection per kg is from the load on the drawing \((\S+) kg\) and scaled linearly to the load steps; self-weight and bolt slip are included\.$"), "De doorzakking per kg komt van de last op de tekening ($1 kg) en is lineair geschaald naar de laststappen; eigen gewicht en boutspeling zijn meegenomen."),
         (new(@"^failed at (\S+) kg; predicted 5 % (\S+) kg, 50 % (\S+) kg: (.+)$"), "bezweken bij $1 kg; voorspeld 5 % $2 kg, 50 % $3 kg: $4"),

@@ -1,6 +1,7 @@
 using VakwerkFBD.Core.Design;
 using VakwerkFBD.Core.Model;
 using VakwerkFBD.Core.Project;
+using VakwerkFBD.Core.Sterkte;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -36,6 +37,27 @@ public class AssemblyGuideTests
         // every member is placed in exactly one step
         var geplaatst = g.Steps.SelectMany(s => s.Members).ToList();
         Assert.Equal(g.Parts.Select(p => p.Label).OrderBy(x => x), geplaatst.OrderBy(x => x));
+    }
+
+    [Fact]
+    public void Without_gusset_plates_the_optimizer_only_picks_angles_and_strips()
+    {
+        var e = Requirements.Default("KUBO");
+        var t = DesignGenerator.Layouts(e, 1)[0].Model;
+        t.Eisen = e.Clone();
+        var a = new AnalysisSettings();
+        Assert.False(a.Connections.GussetPlates);
+        var o = new OptimizerSettings();
+        Assert.Contains("2L", o.Shapes);
+        Assert.Equal(new[] { "hoek", "strip" }, Optimizer.ForJoints(o, a).Shapes.OrderBy(x => x));
+        var opt = Optimizer.Run(t, Optimizer.Steel, a, o);
+        Assert.All(opt.Model.Members, m => Assert.Contains(Profielen.Parse(opt.Model.Profiles[m])!.Vorm, Optimizer.FlatBolted));
+        var bm = VakwerkFBD.Core.IO.BoltedAssembly.Plan(opt.Model, new VakwerkFBD.Core.IO.BoltSpec(a.Connections.BoltDiameter), a.Connections);
+        Assert.DoesNotContain(bm.Problems, p => p.Contains("not an angle or strip"));
+        // with gusset plates the other shapes stay allowed
+        var ag = new AnalysisSettings();
+        ag.Connections.GussetPlates = true;
+        Assert.Same(o, Optimizer.ForJoints(o, ag));
     }
 
     [Fact]
