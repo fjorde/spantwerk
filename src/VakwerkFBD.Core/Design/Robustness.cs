@@ -12,6 +12,12 @@ public class RobustSettings
     public double StrengthMean { get; set; } = 1.05;
     /// <summary>Scatter of the strength (coefficient of variation), the same for the whole sheet.</summary>
     public double StrengthCov { get; set; } = 0.07;
+    /// <summary>From a tensile test of the own sheet (<see cref="TestRecord"/>): mean and scatter of (measured / assumed minimum strength)
+    /// per metal. Null: <see cref="StrengthMean"/> and <see cref="StrengthCov"/>.</summary>
+    public double? SteelStrengthMean { get; set; }
+    public double? SteelStrengthCov { get; set; }
+    public double? AluStrengthMean { get; set; }
+    public double? AluStrengthCov { get; set; }
     /// <summary>Scatter of the Young's modulus.</summary>
     public double StiffnessCov { get; set; } = 0.03;
     /// <summary>Sheet thickness tolerance [mm] (EN 10131 / EN 485: about ±0.08 mm at 1–2 mm); taken as 2 standard deviations.</summary>
@@ -198,8 +204,12 @@ public static class Robustness
             // one draw per sheet (steel / aluminium): strength, stiffness, thickness deviation
             var vel = new Dictionary<bool, (double s, double e, double dt)>();
             foreach (bool alu in new[] { false, true })
-                vel[alu] = (Math.Max(0.7, r.StrengthMean * (1 + r.StrengthCov * Normaal(rng))), Math.Max(0.85, 1 + r.StiffnessCov * Normaal(rng)),
+            {
+                double sm = (alu ? r.AluStrengthMean : r.SteelStrengthMean) ?? r.StrengthMean;      // a tensile test of the own sheet, if any
+                double sc = (alu ? r.AluStrengthCov : r.SteelStrengthCov) ?? r.StrengthCov;
+                vel[alu] = (Math.Max(0.7, sm * (1 + sc * Normaal(rng))), Math.Max(0.85, 1 + r.StiffnessCov * Normaal(rng)),
                             r.ThicknessTolerance / 2 * Normaal(rng));
+            }
             // the built geometry: nodes a little off (supports stay on the base plates)
             var tb = t.Clone();
             double sd = r.NodeTolerance / 1000.0;

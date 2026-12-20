@@ -141,7 +141,9 @@ public partial class MainWindow
             Stijl.Groep("Report",
                 Stijl.Knop(Stijl.IRapport, "Calculation\nreport", "Web page with drawing, forces, profiles, utilisation, failure load and requirements (print as PDF)", Rekenverslag, accent: true),
                 Stijl.Knop(Stijl.ITabel, "Bill of\nmaterials", "Per profile: count, total length and mass (CSV for Excel)", Stuklijst),
-                Stijl.Knop(Stijl.IPlaat, "Cutting\nlist", "Strips to cut and fold (CSV)", Snijlijst)),
+                Stijl.Knop(Stijl.IPlaat, "Cutting\nlist", "Strips to cut and fold (CSV)", Snijlijst),
+                Stijl.Knop(Stijl.ITabel, "Assembly\nguide", "Parts, bolts, assembly order, node cards and the measuring plan of the test (web page, print as PDF)", Montagehandleiding),
+                Stijl.Knop(Stijl.IPlaat, "Workshop\ndrawings", "A3 drawing per piece: flat strip with folds, holes and notches, to scale (web page, print as PDF at 100 %)", Werktekeningen)),
             Stijl.Groep("Export",
                 Stijl.Knop(Stijl.IExport, "Solid-\nWorks", "STEP file with the profiles as solids and a macro with the centre lines", OpslaanSolidWorks),
                 Stijl.Knop("", "Build in\nSolidWorks", "Bolted model in SolidWorks (angles, M5 bolts, mates) with checks, parts list and workshop drawings",
@@ -456,7 +458,13 @@ public partial class MainWindow
     void DlgTestdag()
     {
         if (_t.Members.Count == 0) { _status.Text = Lang.T("Draw a truss first (at least 2 nodes and 1 member)"); return; }
-        new TestDayWindow(this, _t, _mat, _as, _os.Sheets).Show();
+        new TestDayWindow(this, _t, _mat, _as, _os.Sheets, rec =>
+        {
+            Snapshot();
+            TestRecord.Store(_t, rec);
+            _gewijzigd = true;
+            _status.Text = Lang.T(rec is null ? "Test result removed" : "Test result saved in the design (save the project to keep it)");
+        }).Show();
     }
 
     void DlgEigenfrequenties()

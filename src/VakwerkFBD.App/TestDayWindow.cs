@@ -19,6 +19,8 @@ public sealed class TestDayWindow : Window
     readonly Materiaal _mat;
     readonly AnalysisSettings _as;
     readonly SheetSettings _sheets;
+    readonly Action<TestRecord?> _opslaan;
+    readonly StackPanel _meting = new();
     readonly TextBlock _oordeel = new() { FontSize = 22, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _sub = new() { TextWrapping = TextWrapping.Wrap, Foreground = Stijl.TekstZacht, Margin = new Thickness(0, 4, 0, 0) };
     readonly WrapPanel _last = new() { Margin = new Thickness(0, 6, 0, 0) };
@@ -28,10 +30,11 @@ public sealed class TestDayWindow : Window
     readonly TextBlock _opmerkingen = new() { TextWrapping = TextWrapping.Wrap, Foreground = Stijl.TekstZacht, FontSize = 11.5 };
     TestDayResult? _r;
 
-    public TestDayWindow(Window owner, Truss t, Materiaal mat, AnalysisSettings a, SheetSettings sheets)
+    /// <param name="opslaan">Stores the test record in the design (with undo and "modified"); null removes it.</param>
+    public TestDayWindow(Window owner, Truss t, Materiaal mat, AnalysisSettings a, SheetSettings sheets, Action<TestRecord?> opslaan)
     {
         Owner = owner;
-        _t = t; _mat = mat; _as = a; _sheets = sheets;
+        _t = t; _mat = mat; _as = a; _sheets = sheets; _opslaan = opslaan;
         Title = Lang.T("Test day prediction");
         Width = 1100;
         Height = 860;
@@ -58,6 +61,13 @@ public sealed class TestDayWindow : Window
         inhoud.Children.Add(Kaartje(Sectie(Lang.T("Deflection at the test load"),
             Lang.T("Elastic, with the bolts in the middle of their holes, and the worst case with all bolt slip taken up. Tighten the bolts well."), _doorbuiging)));
         inhoud.Children.Add(Kaartje(Sectie(Lang.T("Design checks (with safety factor)"), null, _toetsen)));
+        var meetKnoppen = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+        meetKnoppen.Children.Add(Stijl.Tekstknop(Lang.T("Tensile tests..."), DlgTrekproef, false, 150));
+        meetKnoppen.Children.Add(Stijl.Tekstknop(Lang.T("Test result..."), DlgResultaat, false, 150));
+        var meetSectie = Sectie(Lang.T("Measured: tensile tests and the test itself"),
+            Lang.T("A tensile test of your own sheet replaces the assumed strength in the built copies. After the test, enter what happened to compare it with the prediction. Saved with the design."), _meting);
+        meetSectie.Children.Add(meetKnoppen);
+        inhoud.Children.Add(Kaartje(meetSectie));
         inhoud.Children.Add(Kaartje(Sectie(Lang.T("Requirements of the brief"), null, _eisen)));
         inhoud.Children.Add(Kaartje(Sectie(Lang.T("Remarks"), null, _opmerkingen)));
         Content = new ScrollViewer { Content = inhoud, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(10) };
@@ -184,6 +194,115 @@ public sealed class TestDayWindow : Window
             _eisen.Children.Add(rij);
         }
         _opmerkingen.Text = r.Notes.Count == 0 ? "" : "· " + string.Join("\n· ", r.Notes.Distinct().Select(Lang.T));
+        ToonMeting(r);
+    }
+
+    void ToonMeting(TestDayResult? p)
+    {
+        _meting.Children.Clear();
+        var rec = TestRecord.Of(_t);
+        if (rec is null || (rec.Tensile.Count == 0 && !rec.HasTest && rec.DeflectionMm <= 0))
+        {
+            _meting.Children.Add(Stijl.Zacht(Lang.T("Nothing measured yet.")));
+            return;
+        }
+        var ci = CultureInfo.CurrentCulture;
+        foreach (var s in rec.Tensile.Where(x => x.Valid))
+            _meting.Children.Add(new TextBlock
+            {
+                Text = string.Format(ci, Lang.T("Tensile test {0}: {1:0.##} × {2:0.#} mm, F_max {3:0} N → f_u = {4:0} N/mm²"), Lang.T(s.Alu ? "aluminium" : "steel"), s.ThicknessMm, s.WidthMm, s.FmaxN, s.Fu) +
+                       (s.Fy is double fy ? string.Format(ci, ", f_y = {0:0} N/mm²", fy) : ""),
+                Margin = new Thickness(0, 2, 0, 0),
+            });
+        if (rec.HasTest)
+            _meting.Children.Add(new TextBlock
+            {
+                Text = (rec.Date != "" ? rec.Date + ": " : "") + string.Format(ci, Lang.T(rec.Failed ? "failed at {0:0} kg" : "carried {0:0} kg without failing"), rec.MaxLoadKg) +
+                       (rec.FailedAt != "" ? " (" + rec.FailedAt + ")" : "") + (rec.DeflectionMm > 0 ? string.Format(ci, Lang.T(", deflection {0:0.0} mm"), rec.DeflectionMm) : ""),
+                FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 0),
+            });
+        if (p is null) return;
+        foreach (var (wat, ok, tekst) in rec.Compare(p))
+        {
+            var rij = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+            var b = Stijl.Badge(Lang.T(wat), ok ? Stijl.Goed : Stijl.Let, ok ? Stijl.GoedZacht : Stijl.LetZacht);
+            b.Width = 110;
+            DockPanel.SetDock(b, Dock.Left);
+            rij.Children.Add(b);
+            rij.Children.Add(new TextBlock { Text = Lang.T(tekst), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            _meting.Children.Add(rij);
+        }
+        if (rec.Notes != "") _meting.Children.Add(Stijl.Zacht(rec.Notes));
+    }
+
+    static string Tekst(double v) => v > 0 ? v.ToString("0.###", CultureInfo.InvariantCulture) : "";
+
+    void DlgTrekproef()
+    {
+        var rec = TestRecord.Of(_t)?.Clone() ?? new TestRecord();
+        string[] metalen = { "-", Lang.T("steel"), Lang.T("aluminium") };
+        var velden = new List<Veld>();
+        for (int i = 0; i < 4; i++)
+        {
+            var s = i < rec.Tensile.Count ? rec.Tensile[i] : null;
+            string n = (i + 1).ToString(CultureInfo.InvariantCulture);
+            velden.Add(new Veld("m" + n, Lang.T("Test") + " " + n + ": " + Lang.T("metal"), s is null ? metalen[0] : s.Alu ? metalen[2] : metalen[1], metalen));
+            velden.Add(new Veld("t" + n, Lang.T("thickness t [mm] (measured)"), Tekst(s?.ThicknessMm ?? 0)));
+            velden.Add(new Veld("b" + n, Lang.T("width b [mm] (measured)"), Tekst(s?.WidthMm ?? 0)));
+            velden.Add(new Veld("f" + n, Lang.T("highest force F_max [N]"), Tekst(s?.FmaxN ?? 0)));
+            velden.Add(new Veld("y" + n, Lang.T("force at yield (Rp0.2) [N], empty if not read off"), Tekst(s?.FyN ?? 0)));
+        }
+        var r = InvoerVenster.Vraag(this, Lang.T("Tensile tests of the own sheet"), velden,
+            Lang.T("Measure t and b of each strip with a calliper before the test. f_u = F_max / (t·b). With the yield force as well, the prediction uses f_y. Two tests or more per metal also give the scatter."));
+        if (r is null) return;
+        try
+        {
+            rec.Tensile.Clear();
+            for (int i = 1; i <= 4; i++)
+            {
+                string n = i.ToString(CultureInfo.InvariantCulture);
+                if (r["m" + n] == metalen[0]) continue;
+                double G(string k) => string.IsNullOrWhiteSpace(r[k]) ? 0 : InvoerVenster.Getal(r[k]);
+                var s = new TensileSample { Alu = r["m" + n] == metalen[2], ThicknessMm = G("t" + n), WidthMm = G("b" + n), FmaxN = G("f" + n), FyN = G("y" + n) };
+                if (!s.Valid) throw new FormatException();
+                rec.Tensile.Add(s);
+            }
+        }
+        catch (FormatException) { Dlg.Show(this, Lang.T("Enter t, b and F_max for every test that has a metal."), Lang.T("Tensile tests of the own sheet"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        Bewaar(rec);
+    }
+
+    void DlgResultaat()
+    {
+        var rec = TestRecord.Of(_t)?.Clone() ?? new TestRecord();
+        var r = InvoerVenster.Vraag(this, Lang.T("Test result"), new[]
+        {
+            new Veld("d", Lang.T("Date"), rec.Date == "" ? DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : rec.Date),
+            new Veld("kg", Lang.T("Highest load on the truss [kg]"), Tekst(rec.MaxLoadKg)),
+            new Veld("bz", Lang.T("Did it fail at that load?"), rec.Failed ? "yes" : "no", Veld.JaNee),
+            new Veld("w", Lang.T("Where did it fail (member, node, bolt)?"), rec.FailedAt),
+            new Veld("dz", Lang.T("Measured deflection at the test load [mm]"), Tekst(rec.DeflectionMm)),
+            new Veld("o", Lang.T("Remarks"), rec.Notes),
+        }, Lang.T("Leave the load empty if the test has not been done yet."));
+        if (r is null) return;
+        try
+        {
+            rec.Date = r["d"].Trim();
+            rec.MaxLoadKg = string.IsNullOrWhiteSpace(r["kg"]) ? 0 : Math.Max(0, InvoerVenster.Getal(r["kg"]));
+            rec.Failed = r["bz"] == "yes";
+            rec.FailedAt = r["w"].Trim();
+            rec.DeflectionMm = string.IsNullOrWhiteSpace(r["dz"]) ? 0 : Math.Abs(InvoerVenster.Getal(r["dz"]));
+            rec.Notes = r["o"].Trim();
+        }
+        catch (FormatException) { Dlg.Show(this, Lang.T("Enter valid numbers."), Lang.T("Test result"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        Bewaar(rec);
+    }
+
+    void Bewaar(TestRecord rec)
+    {
+        bool leeg = rec.Tensile.Count == 0 && !rec.HasTest && rec.DeflectionMm <= 0 && rec.Notes == "";
+        _opslaan(leeg ? null : rec);
+        Bereken();                                   // the tensile tests change the prediction
     }
 
     void Kopieer()

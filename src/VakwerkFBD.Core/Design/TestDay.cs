@@ -51,6 +51,8 @@ public static class TestDay
     {
         sheets ??= new SheetSettings();
         r ??= new RobustSettings { Samples = 200, GlobalBucklingMaxMembers = int.MaxValue };   // one design: worth the wait
+        var rec = TestRecord.Of(t);
+        if (rec is not null) r = rec.Apply(r);                // the strength from the own tensile tests
         var report = CheckReport.Run(t, fallback, a, sheets);
         if (report.Stability is { Joints: Solver.JointType.SemiRigid } st && r.GlobalBuckling && r.KnownAlphaCrGlobal is null)
         {
@@ -86,6 +88,7 @@ public static class TestDay
         if (t.Eisen is { } e)
             res.Requirements.AddRange(e.Check(t, rob.P5 > 0 ? rob.P5 : null, mid?.WithSlipMm is double z ? Math.Abs(z) : null));
         res.Notes.AddRange(notes);
+        if (rec is not null) res.Notes.AddRange(rec.StrengthNotes());
         if (res.AlphaCr is double acr && acr < 3)
             res.Notes.Add(acr <= 1
                 ? $"Stability: αcr = {acr:0.00}, the truss buckles as a whole below the design load. Stiffer profiles alone may not help; change the layout (bracing, supports less steep)."
