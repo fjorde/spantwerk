@@ -1124,5 +1124,10 @@ public static class Lang
         ["A new small truss each time with a question, hints and the worked solution."] = "Steeds een nieuw klein vakwerk met een vraag, hints en de uitwerking.",
         ["Ten questions, no hints, then your score, a grade and the worked solutions."] = "Tien vragen, geen hints, daarna je score, een cijfer en de uitwerkingen.",
         ["From an idea to a built truss in ten steps, on the KUBO template."] = "Van idee tot gebouwd spant in tien stappen, op het KUBO-sjabloon.",
+        ["Some members carry more than one node bolt can take in bearing, so this truss cannot be built with the members bolted directly onto each other."] = "Sommige staven dragen meer dan één knoopbout in stuik kan hebben. Dit vakwerk kan dus niet gebouwd worden met de staven direct op elkaar gebout.",
+        ["Optimize again with gusset plates at the nodes? The joints setting (Loads & safety) is then set to 'With gusset plates'."] = "Opnieuw optimaliseren met knoopplaten in de knopen? De instelling Knopen (Lasten & veiligheid) wordt dan 'Met knoopplaten'.",
+        ["Optimizing with gusset plates ..."] = "Optimaliseren met knoopplaten ...",
+        ["With gusset plates no better design was found either; the design without gusset plates is kept."] = "Ook met knoopplaten is geen beter ontwerp gevonden; het ontwerp zonder knoopplaten blijft staan.",
+        ["Joints set to gusset plates: with the members bolted directly onto each other no valid design was found."] = "Knopen op knoopplaten gezet: met de staven direct op elkaar gebout was er geen geldig ontwerp.",
     };
 }

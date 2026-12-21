@@ -141,6 +141,36 @@ public partial class MainWindow
             return;
         }
         Cursor = null;
+        // members that only fail on the one node bolt (direct bolting): offer to optimize again with gusset plates
+        bool platenGezet = false;
+        if (!res.Valid && !a.Connections.GussetPlates && res.Warnings.Any(w => w.Contains("node bolt")))
+        {
+            var vraag = Dlg.Show(this,
+                Lang.T("Some members carry more than one node bolt can take in bearing, so this truss cannot be built with the members bolted directly onto each other.") + "\n\n" +
+                Lang.T("Optimize again with gusset plates at the nodes? The joints setting (Loads & safety) is then set to 'With gusset plates'."),
+                Lang.T("Optimize"), MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (vraag == MessageBoxResult.Yes)
+            {
+                var ag = a.Clone();
+                ag.Connections.GussetPlates = true;
+                Cursor = Cursors.Wait;
+                _status.Text = Lang.T("Optimizing with gusset plates ...");
+                try
+                {
+                    var rg = await Task.Run(() => Optimizer.Run(model, mat, ag, o, default, voortgang));
+                    if (rg.Valid || rg.NoSolution.Count < res.NoSolution.Count)
+                    {
+                        res = rg;
+                        a = ag;
+                        _as.Connections.GussetPlates = true;
+                        platenGezet = true;
+                    }
+                    else Dlg.Show(this, Lang.T("With gusset plates no better design was found either; the design without gusset plates is kept."), Lang.T("Optimize"), MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                catch (InvalidOperationException) { }
+                finally { Cursor = null; }
+            }
+        }
         res = await Stabiliseer(res, mat, a, o);
         Snapshot();
         _t.Profiles.Clear();
@@ -151,6 +181,7 @@ public partial class MainWindow
         if (_canvas.ColorBy == ColorMode.Plain) ZetKleur("Utilisation");
         var d = _design;
         _status.Text = d is null ? "Optimized" : $"Optimized: {Gram(d.TotalMass)}, failure load {d.FailureLoadKg:0} kg, efficiency {d.Efficiency:0}×";
+        if (platenGezet) _status.Text += "  ·  " + Lang.T("Joints set to gusset plates: with the members bolted directly onto each other no valid design was found.");
         if (_stabMelding is not null) { _status.Text += "  ·  " + _stabMelding; _stabMelding = null; }
         // the window shows the design as it is now in the editor (same profiles; analysed with the current settings)
         if (d is not null) res.Design = d;
