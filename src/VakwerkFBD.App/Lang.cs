@@ -150,6 +150,10 @@ public static class Lang
     // ------------------------------------------------------------------ patterns (texts with numbers / names)
     static readonly (Regex, string)[] Patronen =
     {
+        (new(@"^anchor (\d+) × M(\d+): shear (\S+) kN \+ tension (\S+) kN$"), "anker $1 × M$2: afschuiving $3 kN + trek $4 kN"),
+        (new(@"^anchor (\d+) × M(\d+): shear (\S+) kN$"), "anker $1 × M$2: afschuiving $3 kN"),
+        (new(@"^the support pulls down \((\S+) kN\): the anchor must be tightened, the foot cannot just rest on the plate$"), "de oplegging trekt omlaag ($1 kN): de ankerbout moet vastgezet worden, de voet kan niet los op de plaat staan"),
+        (new(@"^Supports: (.+) pull down \(uplift\): bolt these feet to the base plate\.$"), "Opleggingen: $1 trekken omlaag (opwaartse kracht): bout deze voeten vast op de voetplaat."),
         (new(@"^Stability: stiffer profiles did not help \(max (\S+) % against (\S+) %\); the design is kept as it was\.$"), "Stabiliteit: stijvere profielen hielpen niet (max $1 % tegen $2 %); het ontwerp blijft zoals het was."),
         (new(@"^(.+): the gusset plate \((\S+) mm (.+)\) is too weak at these member ends\. Use a thicker plate, more bolts per member end, or a layout with smaller forces in these members\.$"), "$1: de knoopplaat ($2 mm $3) is te zwak aan deze staafeinden. Gebruik een dikkere plaat, meer bouten per staafeinde of een vorm met kleinere krachten in deze staven."),
         (new(@"^(.+): no angle or strip can carry the force in bearing on the one M(\d+) node bolt\. Use gusset plates at these nodes \(Loads & safety > Joints\), a bigger bolt, or a layout with smaller forces in these members\.$"), "$1: geen hoek of strip kan de kracht in stuik op de ene M$2-knoopbout dragen. Gebruik knoopplaten in deze knopen (Lasten & veiligheid > Knopen), een grotere bout of een vorm met kleinere krachten in deze staven."),
@@ -1134,5 +1138,8 @@ public static class Lang
         ["Every member gets the lightest profile that carries its force × safety factor {0:0.##} (yielding, net section, buckling, torsional buckling, local buckling, joint eccentricity, bolts). Steel and aluminium are compared per member, the analysis is repeated with the new stiffness and self-weight until nothing changes, and members move to the other metal if a sheet is full."] = "Elke staaf krijgt het lichtste profiel dat zijn kracht × veiligheidsfactor {0:0.##} draagt (vloeien, netto doorsnede, knik, wringknik, plooien, excentriciteit in de knoop, bouten). Staal en aluminium worden per staaf vergeleken, de berekening wordt herhaald met de nieuwe stijfheid en het eigen gewicht tot er niets meer verandert, en staven gaan naar het andere metaal als een plaat vol is.",
         ["With gusset plates the plate at each member end is checked too."] = "Met knoopplaten wordt ook de plaat aan elk staafeinde getoetst.",
         ["Bolted directly (no gusset plates): only angles and strips, each strong enough on its one node bolt."] = "Direct gebout (geen knoopplaten): alleen hoeken en strips, elk sterk genoeg op zijn ene knoopbout.",
+        ["Anchor bolt on the base plate"] = "Ankerbout op de voetplaat",
+        ["Anchor bolt class"] = "Klasse ankerbout",
+        ["Anchor bolts per support"] = "Ankerbouten per oplegging",
     };
 }

@@ -40,6 +40,9 @@ public partial class MainWindow
             new Veld("gp", "Joints", Lang.T(c.GussetPlates ? "With gusset plates" : "Bolted directly (no gusset plates)"), new[] { Lang.T("Bolted directly (no gusset plates)"), Lang.T("With gusset plates") }),
             new Veld("gm", "Count bolts and gusset plates in the mass", c.IncludeMass ? "yes" : "no", Veld.JaNee),
             new Veld("ga", "Gusset area per member end [mm²]", InvoerVenster.Tekst(c.GussetAreaPerEnd)),
+            new Veld("ad", "Anchor bolt on the base plate", $"M{c.AnchorDiameter}", new[] { "M6", "M8", "M10", "M12" }),
+            new Veld("ak", "Anchor bolt class", BoutKlasse(c.AnchorFub), new[] { "8.8", "10.9" }),
+            new Veld("an", "Anchor bolts per support", c.AnchorsPerSupport.ToString(CultureInfo.InvariantCulture)),
         }, "These settings are used by Solve, the optimizer and the simulation lab. The predicted failure load is calculated without safety factor; " +
            "the working load = failure load / safety factor.");
         if (r is null) return;
@@ -61,6 +64,9 @@ public partial class MainWindow
             c.IncludeMass = r["gm"] == "yes";
             c.GussetPlates = r["gp"] == Lang.T("With gusset plates");
             c.GussetAreaPerEnd = InvoerVenster.Getal(r["ga"]);
+            c.AnchorDiameter = int.Parse(r["ad"][1..], CultureInfo.InvariantCulture);
+            c.AnchorFub = r["ak"] == "8.8" ? 800 : 1000;
+            c.AnchorsPerSupport = Math.Max(1, (int)InvoerVenster.Getal(r["an"]));
         }
         catch (FormatException)
         {

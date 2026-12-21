@@ -412,6 +412,18 @@ Zonder knoopplaten (2D) klemt in elke knoop één bout alle staven die daar same
 
 Niet meegenomen: buiging van de bout over een hoge stapel. Daarom is een lage stapel beter.
 
+### 8.1 Opleggingen en ankerbouten
+
+Bestand: `Design/SupportCheck.cs`. De projectboekjes zetten de constructie met M10-bouten op een voetplaat. Per oplegknoop:
+
+- **Reactie:** de vectorsom van de oplegkrachten onder de rekenlast (testlast × veiligheidsfactor).
+- **Opwaartse kracht:** omhoog is y in 2D en z in 3D. Een reactie naar beneden betekent dat de voet omhoog getrokken wordt; de ankers krijgen trek F_t,Ed = opwaarts / n.
+- **Afschuiving:** het horizontale deel, F_v,Ed = horizontaal / n.
+- **Weerstand per anker** (EN 1993-1-8 tabel 3.4): F_t,Rd = 0,9 · f_ub · A_s / γM2 en F_v,Rd = α_v · f_ub · A_s / γM2. Voor M10 8.8 is dat 33,4 en 22,3 kN.
+- **Combinatie:** F_v,Ed / F_v,Rd + F_t,Ed / (1,4 F_t,Rd) ≤ 1.
+
+Maat, klasse en aantal ankers per oplegging staan in Lasten & veiligheid (standaard 1 × M10 8.8; het boekje noemt geen klasse). Bij Mammoet trekt de kraan de achterste voet omhoog: die moet vastgebout zijn. Niet getoetst: de voetplaat en de ondergrond (die geeft het project), en de stuik van de voetstaaf op het anker.
+
 ---
 
 ## 9. Verlengen van lange staven (geboute verlenging)

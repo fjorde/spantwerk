@@ -26,6 +26,7 @@ public sealed class CheckReportResult
     public List<string> Notes { get; } = new();
     public DesignResult Design { get; init; } = null!;
     public List<NodeBoltResult> NodeBolts { get; init; } = new();
+    public List<SupportResult> Supports { get; init; } = new();
     public SlipDeflectionResult? Slip { get; init; }
     /// <summary>The stability check (αcr, second order with the sway imperfection), when it ran.</summary>
     public StabilityResult? Stability { get; init; }
@@ -53,9 +54,9 @@ public sealed class CheckReportResult
 public static class CheckReport
 {
     public const string Member = "Member", MemberEnd = "Member end", SpliceGroup = "Splice", Gusset = "Gusset plate",
-                        NodeBolt = "Node bolt", Deflection = "Deflection", StabilityGroup = "Stability", Workshop = "Workshop";
+                        NodeBolt = "Node bolt", Support = "Support", Deflection = "Deflection", StabilityGroup = "Stability", Workshop = "Workshop";
 
-    public static readonly string[] Groups = { Member, MemberEnd, SpliceGroup, Gusset, NodeBolt, Deflection, StabilityGroup, Workshop };
+    public static readonly string[] Groups = { Member, MemberEnd, SpliceGroup, Gusset, NodeBolt, Support, Deflection, StabilityGroup, Workshop };
 
     /// <summary>Above this many members the stability check is left out of the overview; the stability window runs it on its own.
     /// KUBO 3D (144 members) takes about 1.5 s since the subspace solver (it was about 2 minutes).</summary>
@@ -139,6 +140,20 @@ public static class CheckReport
             }
         }
 
+        // supports: the anchor bolts on the base plate
+        var supports = new List<SupportResult>();
+        if (t.Loads.Count > 0 && d.Result is not null)
+        {
+            supports = SupportCheck.Run(t, d.Result, c, sf);
+            foreach (var su in supports)
+            {
+                string bout = $"{c.AnchorsPerSupport} × M{c.AnchorDiameter}";
+                rows.Add(new CheckRow(Support, su.Node, $"anchor {bout}: shear {su.Shear:0.00} kN" + (su.Lifts ? $" + tension {su.Uplift:0.00} kN" : ""),
+                                      su.Util, 1.0, "", "EN 1993-1-8 table 3.4: Fv/Fv,Rd + Ft/(1.4 Ft,Rd)") { Notes = su.Notes });
+            }
+            if (supports.Any(x => x.Lifts)) notes.Add("Supports: " + string.Join(", ", supports.Where(x => x.Lifts).Select(x => x.Node)) + " pull down (uplift): bolt these feet to the base plate.");
+        }
+
         // deflection with bolt slip
         SlipDeflectionResult? slip = null;
         if (t.Loads.Count > 0)
@@ -172,7 +187,7 @@ public static class CheckReport
             catch (InvalidOperationException ex) { notes.Add("Stability: " + ex.Message); }
         }
 
-        var res = new CheckReportResult { Design = d, NodeBolts = nodeBolts, Slip = slip, Stability = st };
+        var res = new CheckReportResult { Design = d, NodeBolts = nodeBolts, Supports = supports, Slip = slip, Stability = st };
         res.Rows.AddRange(rows);
         res.Notes.AddRange(notes);
         return res;
