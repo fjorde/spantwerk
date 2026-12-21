@@ -27,11 +27,12 @@ public static class PlaatOpties
     {
         var s = o.Sheets;
         string Dk(double[] t) => string.Join(" / ", t.Select(G));
-        return $"Steel DC01: {s.SteelSheets} × {G(s.SteelLength)} × {G(s.SteelWidth)} mm, {Dk(o.SteelThicknesses)} mm " +
-               $"({SheetPresets.SheetMass(s, false, o.SteelThicknesses.Max()):0.0} kg per sheet)  ·  " +
-               $"Aluminium 1050A: {s.AluSheets} × {G(s.AluLength)} × {G(s.AluWidth)} mm, {Dk(o.AluThicknesses)} mm " +
-               $"({SheetPresets.SheetMass(s, true, o.AluThicknesses.Max()):0.00} kg per sheet)" +
-               (s.IncludeGussets ? "  ·  gusset plates (if used) cut from the sheets" : "");
+        string perPlaat = Lang.T("kg per sheet");
+        return $"{Lang.T("Steel")} DC01: {s.SteelSheets} × {G(s.SteelLength)} × {G(s.SteelWidth)} mm, {Dk(o.SteelThicknesses)} mm " +
+               $"({SheetPresets.SheetMass(s, false, o.SteelThicknesses.Max()).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture)} {perPlaat})  ·  " +
+               $"{Lang.T("Aluminium")} 1050A: {s.AluSheets} × {G(s.AluLength)} × {G(s.AluWidth)} mm, {Dk(o.AluThicknesses)} mm " +
+               $"({SheetPresets.SheetMass(s, true, o.AluThicknesses.Max()).ToString("0.00", System.Globalization.CultureInfo.CurrentCulture)} {perPlaat})" +
+               (s.IncludeGussets ? "  ·  " + Lang.T("gusset plates (if used) cut from the sheets") : "");
     }
 
     /// <summary>Full sheet dialog: booklet preset, sizes, number of sheets, thicknesses, cutting rules.</summary>

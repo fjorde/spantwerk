@@ -1129,5 +1129,10 @@ public static class Lang
         ["Optimizing with gusset plates ..."] = "Optimaliseren met knoopplaten ...",
         ["With gusset plates no better design was found either; the design without gusset plates is kept."] = "Ook met knoopplaten is geen beter ontwerp gevonden; het ontwerp zonder knoopplaten blijft staan.",
         ["Joints set to gusset plates: with the members bolted directly onto each other no valid design was found."] = "Knopen op knoopplaten gezet: met de staven direct op elkaar gebout was er geen geldig ontwerp.",
+        ["kg per sheet"] = "kg per plaat",
+        ["gusset plates (if used) cut from the sheets"] = "knoopplaten (indien gebruikt) uit de platen gesneden",
+        ["Every member gets the lightest profile that carries its force × safety factor {0:0.##} (yielding, net section, buckling, torsional buckling, local buckling, joint eccentricity, bolts). Steel and aluminium are compared per member, the analysis is repeated with the new stiffness and self-weight until nothing changes, and members move to the other metal if a sheet is full."] = "Elke staaf krijgt het lichtste profiel dat zijn kracht × veiligheidsfactor {0:0.##} draagt (vloeien, netto doorsnede, knik, wringknik, plooien, excentriciteit in de knoop, bouten). Staal en aluminium worden per staaf vergeleken, de berekening wordt herhaald met de nieuwe stijfheid en het eigen gewicht tot er niets meer verandert, en staven gaan naar het andere metaal als een plaat vol is.",
+        ["With gusset plates the plate at each member end is checked too."] = "Met knoopplaten wordt ook de plaat aan elk staafeinde getoetst.",
+        ["Bolted directly (no gusset plates): only angles and strips, each strong enough on its one node bolt."] = "Direct gebout (geen knoopplaten): alleen hoeken en strips, elk sterk genoeg op zijn ene knoopbout.",
     };
 }

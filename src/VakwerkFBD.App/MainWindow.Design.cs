@@ -98,9 +98,9 @@ public partial class MainWindow
         velden.Add(new Veld("types", "Max. different profiles (0 = no limit)", _os.MaxProfileTypes.ToString(CultureInfo.InvariantCulture)));
         velden.Add(new Veld("pl", "Must fit on the sheets (all cut pieces)", _os.RespectSheets ? "yes" : "no", Veld.JaNee));
         var r = InvoerVenster.Vraag(this, "Optimize: lightest profile per member", velden,
-            $"Every member gets the lightest profile that carries its force × safety factor {_as.SafetyFactor:0.##} (yielding, net section, buckling, " +
-            "torsional buckling, local buckling, joint eccentricity, bolts). Steel and aluminium are compared per member, the analysis is repeated with " +
-            "the new stiffness and self-weight until nothing changes, and members move to the other metal if a sheet is full. " + PlaatOpties.Samenvatting(_os));
+            string.Format(CultureInfo.CurrentCulture, Lang.T("Every member gets the lightest profile that carries its force × safety factor {0:0.##} (yielding, net section, buckling, torsional buckling, local buckling, joint eccentricity, bolts). Steel and aluminium are compared per member, the analysis is repeated with the new stiffness and self-weight until nothing changes, and members move to the other metal if a sheet is full."), _as.SafetyFactor) +
+            " " + Lang.T(_as.Connections.GussetPlates ? "With gusset plates the plate at each member end is checked too." : "Bolted directly (no gusset plates): only angles and strips, each strong enough on its one node bolt.") +
+            "\n\n" + PlaatOpties.Samenvatting(_os));
         if (r is null) return;
         try
         {
