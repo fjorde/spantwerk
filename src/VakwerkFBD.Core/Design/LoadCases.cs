@@ -8,13 +8,17 @@ using VakwerkFBD.Core.Sterkte;
 namespace VakwerkFBD.Core.Design;
 
 /// <summary>Kind of a load case (EN 1990): permanent, or one of the variable actions. Cases of the same kind are alternatives
-/// (e.g. wind from the left / from the right): a combination takes at most one case of each kind.</summary>
-public enum LoadKind { Permanent, Crop, Snow, Wind, Maintenance, User }
+/// (e.g. wind from the left / from the right): a combination takes at most one case of each kind.
+/// Seismic is an accidental action (EN 1990 eq. 6.12b): its q is the horizontal design acceleration a/g of the equivalent
+/// lateral force method (EN 1998-1 §4.3.3.2), acting on the permanent mass, the self-weight and ψ2 × the crop.</summary>
+public enum LoadKind { Permanent, Crop, Snow, Wind, Maintenance, User, Seismic }
 
 /// <summary>Where a distributed load goes: nowhere (only nodal loads), vertically on the top chord (snow, per metre of
 /// horizontal projection), at right angles to the top chord (wind, per metre of member length, + = pressure), or vertically
-/// on the bottom chord (crop hanging from it, per metre of horizontal projection).</summary>
-public enum Distribution { None, TopVertical, TopNormal, BottomVertical }
+/// on the bottom chord (crop hanging from it, per metre of horizontal projection). MovingBottom / MovingTop: a point load
+/// q [kN] (a trolley, a person) that travels along the bottom or top chord; every chord node is a position, and the positions
+/// are alternatives, so the envelope over all combinations is the influence envelope.</summary>
+public enum Distribution { None, TopVertical, TopNormal, BottomVertical, MovingBottom, MovingTop }
 
 /// <summary>One load case: nodal loads [kN] and/or a distributed line load q [kN/m] on the top or bottom chord.</summary>
 public class LoadCase
@@ -58,14 +62,21 @@ public class LoadSet
     };
     /// <summary>Check every combination (else only the booklet test load).</summary>
     [JsonPropertyName("actief")] public bool Active { get; set; } = true;
+    /// <summary>Quasi-permanent factors ψ2 per kind for the seismic combination (EN 1990 table A1.1: snow and wind 0; crop 0.8
+    /// as stored goods, category E; maintenance 0; other imposed loads 0.3).</summary>
+    [JsonPropertyName("psi2")] public Dictionary<LoadKind, double> Psi2 { get; set; } = new()
+    {
+        [LoadKind.Crop] = 0.8, [LoadKind.Snow] = 0.0, [LoadKind.Wind] = 0.0, [LoadKind.Maintenance] = 0.0, [LoadKind.User] = 0.3,
+    };
 
-    public bool HasCases => Active && Cases.Any(c => c.Nodal.Count > 0 || (c.Distribution != Distribution.None && Math.Abs(c.Q) > 1e-12));
+    public bool HasCases => Active && Cases.Any(c => c.Nodal.Count > 0 || ((c.Distribution != Distribution.None || c.Kind == LoadKind.Seismic) && Math.Abs(c.Q) > 1e-12));
 
     public LoadSet Clone()
     {
         var s = (LoadSet)MemberwiseClone();
         s.Cases = Cases.Select(c => c.Clone()).ToList();
         s.Psi0 = new Dictionary<LoadKind, double>(Psi0);
+        s.Psi2 = new Dictionary<LoadKind, double>(Psi2);
         return s;
     }
 
@@ -87,18 +98,80 @@ public class LoadSet
     }
 
     double Psi(LoadKind k) => Psi0.TryGetValue(k, out var v) ? v : 0.7;
+    double Psi2Of(LoadKind k) => Psi2.TryGetValue(k, out var v) ? v : 0.3;
+
+    static bool Moving(LoadCase c) => c.Distribution is Distribution.MovingBottom or Distribution.MovingTop;
+
+    /// <summary>Positions of a moving load: the nodes of the bottom (or top) outline, sorted along x.</summary>
+    public static List<string> MovingPositions(Truss t, bool boven) =>
+        Outline(t, boven).SelectMany(m => new[] { m.A, m.B }).Distinct().OrderBy(n => t.P(n).X).ThenBy(n => t.P(n).Y).ToList();
+
+    /// <summary>The cases with every moving load split into one case per position (the same kind, so they are alternatives).</summary>
+    public List<LoadCase> Expanded(Truss t)
+    {
+        var uit = new List<LoadCase>();
+        foreach (var c in Cases)
+        {
+            if (!Moving(c)) { uit.Add(c); continue; }
+            int op = Op(t);
+            foreach (var n in MovingPositions(t, c.Distribution == Distribution.MovingTop))
+            {
+                var f = new double[3];
+                f[op] = -c.Q;
+                var k = new LoadCase { Name = FormattableString.Invariant($"{c.Name} @ {n} (x = {t.P(n).X * 1000:0} mm)"), Kind = c.Kind };
+                foreach (var kv in c.Nodal) k.Nodal[kv.Key] = (double[])kv.Value.Clone();
+                k.Nodal[n] = k.Nodal.TryGetValue(n, out var v) ? v.Select((x, i) => x + f[i]).ToArray() : f;
+                uit.Add(k);
+            }
+        }
+        return uit;
+    }
+
+    /// <summary>The horizontal equivalent lateral forces [kN] of a seismic case in direction <paramref name="as_"/> (0 = x, 1 = y):
+    /// q (= a/g) × the vertical weight at each node of the permanent cases, ψ2 × the other variable cases and the self-weight
+    /// (when the material is given).</summary>
+    public LoadCase SeismicCase(Truss t, LoadCase e, int as_, IEnumerable<LoadCase> cases, Materiaal? fallback, AnalysisSettings? a)
+    {
+        int op = Op(t);
+        var gewicht = new Dictionary<string, double>();
+        void Add(string n, double kN) => gewicht[n] = (gewicht.TryGetValue(n, out var v) ? v : 0) + kN;
+        foreach (var c in cases.Where(c => c.Kind != LoadKind.Seismic))
+        {
+            double f = c.Kind == LoadKind.Permanent ? 1.0 : Psi2Of(c.Kind);
+            if (f <= 0) continue;
+            // of the alternatives of one variable kind take the first (the crop is usually one case)
+            if (c.Kind != LoadKind.Permanent && cases.First(x => x.Kind == c.Kind) != c) continue;
+            foreach (var kv in NodalLoads(t, c)) Add(kv.Key, -kv.Value[op] * f);
+        }
+        if (fallback is not null && (a?.IncludeSelfWeight ?? true) && t.Members.Count > 0 && t.Members.All(m => t.Profiles.ContainsKey(m)))
+        {
+            var s = a ?? new AnalysisSettings();
+            foreach (var kv in DesignCheck.SelfWeightLoads(t, fallback, DesignCheck.MassConnections(t, fallback, s))) Add(kv.Key, -kv.Value[op]);
+        }
+        var k = new LoadCase { Name = e.Name + (as_ == 0 ? " x" : " y"), Kind = LoadKind.Seismic };
+        foreach (var (n, w) in gewicht)
+        {
+            if (Math.Abs(w) < 1e-12) continue;
+            var f = new double[3];
+            f[as_] = e.Q * Math.Abs(w);
+            k.Nodal[n] = f;
+        }
+        return k;
+    }
 
     /// <summary>All combinations: the booklet test load (when the model has one), then per leading variable case the ULS
     /// combinations γG·G + γQ·Q_lead + Σ γQ·ψ0·Q_other (one case per other kind), with γG = 1.0 as well when the leading case is
     /// wind (suction, uplift), the permanent-only combination, and the characteristic SLS combinations for the deflection.</summary>
-    public List<Combination> Combinations(Truss t, double safetyFactor)
+    public List<Combination> Combinations(Truss t, double safetyFactor, Materiaal? fallback = null, AnalysisSettings? a = null)
     {
         var uit = new List<Combination>();
         if (t.Loads.Values.Any(v => v.Length > 1e-12))
             uit.Add(new Combination(FormattableString.Invariant($"Test load × {safetyFactor:0.##}"), true, Array.Empty<(LoadCase, double)>(), 1.0, Booklet: true));
         if (!HasCases) return uit;
-        var perm = Cases.Where(c => c.Kind == LoadKind.Permanent).ToList();
-        var var = Cases.Where(c => c.Kind != LoadKind.Permanent).ToList();
+        var cases = Expanded(t);
+        var perm = cases.Where(c => c.Kind == LoadKind.Permanent).ToList();
+        var var = cases.Where(c => c.Kind is not LoadKind.Permanent and not LoadKind.Seismic).ToList();
+        var seis = cases.Where(c => c.Kind == LoadKind.Seismic && Math.Abs(c.Q) > 1e-12).ToList();
         var soorten = var.GroupBy(c => c.Kind).ToList();
         IEnumerable<List<LoadCase>> Begeleidend(LoadKind zonder)
         {
@@ -126,6 +199,18 @@ public class LoadSet
                     if (uit.Count > 300) break;
                 }
         }
+        // seismic (accidental, EN 1990 6.12b): G + AEd + Σ ψ2·Q, the earthquake in +x and -x (and ±y in 3D)
+        foreach (var e in seis)
+            foreach (int as_ in t.Dim == 3 ? new[] { 0, 1 } : new[] { 0 })
+            {
+                var ae = SeismicCase(t, e, as_, cases, fallback, a);
+                var q2 = soorten.Where(g => Psi2Of(g.Key) > 0).Select(g => (c: g.First(), f: Psi2Of(g.Key))).ToList();
+                foreach (double teken in new[] { 1.0, -1.0 })
+                {
+                    var termen = perm.Select(c => (c, 1.0)).Append((ae, teken)).Concat(q2).ToList();
+                    uit.Add(new Combination(Naam("Seismic", termen, 1.0), true, termen, 1.0));
+                }
+            }
         // SLS (characteristic): deflection
         foreach (var lead in var)
             foreach (var begel in Begeleidend(lead.Kind))
@@ -178,7 +263,7 @@ public class LoadSet
         void Add(string n, Vec3 f) => uit[n] = (uit.TryGetValue(n, out var v) ? v : Vec3.Zero) + f;
         foreach (var kv in c.Nodal)
             if (t.HasNode(kv.Key)) Add(kv.Key, new Vec3(kv.Value.ElementAtOrDefault(0), kv.Value.ElementAtOrDefault(1), kv.Value.ElementAtOrDefault(2)));
-        if (c.Distribution == Distribution.None || Math.Abs(c.Q) < 1e-12) return uit;
+        if (c.Distribution is Distribution.None or Distribution.MovingBottom or Distribution.MovingTop || c.Kind == LoadKind.Seismic || Math.Abs(c.Q) < 1e-12) return uit;
         int op = Op(t);
         Vec3 Omlaag(double kN) => op == 2 ? new Vec3(0, 0, -kN) : new Vec3(0, -kN, 0);
         foreach (var m in Outline(t, c.Distribution != Distribution.BottomVertical))
@@ -264,7 +349,7 @@ public static class LoadCombinations
     {
         var uit = new EnvelopeResult { DeflectionLimitMm = a.MaxDeflectionMm };
         labels ??= Naming.MemberLabels(t);
-        foreach (var c in set.Combinations(t, a.SafetyFactor))
+        foreach (var c in set.Combinations(t, a.SafetyFactor, fallback, a))
         {
             var d = DesignCheck.Run(LoadSet.Loaded(t, c), fallback, LoadSet.SettingsFor(a, c), labels, sheets);
             uit.PerCombination.Add((c, d));

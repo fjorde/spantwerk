@@ -1167,5 +1167,9 @@ public static class Lang
         ["Questions"] = "Vragen",
         ["Frequently asked questions with a search box: getting started, calculation, F6, joints, making it."] = "Veelgestelde vragen met een zoekvak: beginnen, rekenen, F6, verbindingen, maken.",
         ["Frequently asked questions, with a search box"] = "Veelgestelde vragen, met een zoekvak",
+        ["Seismic"] = "Aardbeving",
+        ["Moving point load on the bottom chord (q in kN)"] = "Rijdende puntlast op de onderrand (q in kN)",
+        ["Moving point load on the top chord (q in kN)"] = "Rijdende puntlast op de bovenrand (q in kN)",
+        ["A moving load (trolley) is a point load q [kN] put on every chord node in turn; the check keeps the worst position. Seismic: q is the horizontal acceleration a/g; it pushes sideways on the permanent weight, the self-weight and 0.8 × the crop, in both directions (accidental combination G + AEd + ψ2·Q)."] = "Een rijdende last (trolley) is een puntlast q [kN] die om de beurt op elke randknoop staat; de toets houdt de slechtste stand. Aardbeving: q is de horizontale versnelling a/g; die duwt zijwaarts op het blijvende gewicht, het eigen gewicht en 0,8 × het gewas, in beide richtingen (buitengewone combinatie G + AEd + ψ2·Q).",
     };
 }

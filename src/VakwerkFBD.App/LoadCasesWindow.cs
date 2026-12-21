@@ -39,8 +39,8 @@ public sealed class LoadCasesWindow : Window
     readonly ListView _staven = new() { BorderThickness = new Thickness(0) };
     readonly TextBlock _samenvatting = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6), FontWeight = FontWeights.SemiBold };
 
-    static readonly string[] Soorten = { "Permanent", "Crop", "Snow", "Wind", "Maintenance", "User" };
-    static readonly string[] Verdelingen = { "Only nodal loads", "Top chord, vertical (per m horizontal)", "Top chord, perpendicular (+ pressure, − suction)", "Bottom chord, vertical (per m horizontal)" };
+    static readonly string[] Soorten = { "Permanent", "Crop", "Snow", "Wind", "Maintenance", "User", "Seismic" };
+    static readonly string[] Verdelingen = { "Only nodal loads", "Top chord, vertical (per m horizontal)", "Top chord, perpendicular (+ pressure, − suction)", "Bottom chord, vertical (per m horizontal)", "Moving point load on the bottom chord (q in kN)", "Moving point load on the top chord (q in kN)" };
 
     public LoadCasesWindow(Window owner, Truss t, Materiaal mat, AnalysisSettings a, SheetSettings sheets, Action<LoadSet?> opslaan, Action<DesignResult, string> toon)
     {
@@ -82,6 +82,7 @@ public sealed class LoadCasesWindow : Window
         dg.Columns.Add(new DataGridTextColumn { Header = "q [kN/m]", Binding = new Binding("Q") { ConverterCulture = CultureInfo.InvariantCulture }, Width = new DataGridLength(0.7, DataGridLengthUnitType.Star) });
         links.Children.Add(dg);
         links.Children.Add(Stijl.Zacht(Lang.T("q is a line load along the chord of this truss: snow s or wind w [kN/m²] × the spacing between trusses [m]; crop kg/m × 0.00981. Cases of the same kind are alternatives (wind from the left or from the right).")));
+        links.Children.Add(Stijl.Zacht(Lang.T("A moving load (trolley) is a point load q [kN] put on every chord node in turn; the check keeps the worst position. Seismic: q is the horizontal acceleration a/g; it pushes sideways on the permanent weight, the self-weight and 0.8 × the crop, in both directions (accidental combination G + AEd + ψ2·Q).")));
         var reken = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
         reken.Children.Add(Mini(Lang.T("load [kN/m²]"), _opp));
         reken.Children.Add(Mini(Lang.T("× spacing [m]"), _breedte));
@@ -217,7 +218,7 @@ public sealed class LoadCasesWindow : Window
             foreach (var r in _rijen)
             {
                 string naam = string.IsNullOrWhiteSpace(r.Naam) ? $"{Lang.T("case")} {i}" : r.Naam.Trim();
-                s.Cases.Add(new LoadCase { Name = naam, Kind = (LoadKind)Math.Clamp(r.Soort, 0, 5), Distribution = (Distribution)Math.Clamp(r.Verdeling, 0, 3), Q = r.Q });
+                s.Cases.Add(new LoadCase { Name = naam, Kind = (LoadKind)Math.Clamp(r.Soort, 0, 6), Distribution = (Distribution)Math.Clamp(r.Verdeling, 0, 5), Q = r.Q });
                 i++;
             }
             if (s.Cases.Select(c => c.Name).Distinct().Count() != s.Cases.Count)

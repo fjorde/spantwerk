@@ -254,7 +254,7 @@ public static class Optimizer
         }
         foreach (var kv in Forces(t, fallback, a)) k.Voeg(kv.Key, kv.Value * a.SafetyFactor);
         if (LoadSet.Of(t) is { HasCases: true } set)
-            foreach (var c in set.Combinations(t, a.SafetyFactor).Where(c => c.Uls && !c.Booklet))
+            foreach (var c in set.Combinations(t, a.SafetyFactor, fallback, a).Where(c => c.Uls && !c.Booklet))
                 foreach (var kv in Forces(LoadSet.Loaded(t, c), fallback, LoadSet.SettingsFor(a, c))) k.Voeg(kv.Key, kv.Value);
         return k;
     }
