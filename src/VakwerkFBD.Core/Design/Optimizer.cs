@@ -36,6 +36,9 @@ public class OptimizerSettings
     /// <summary>Most different profiles in one design (0 = no limit): fewer sizes to cut, fold and keep apart in the workshop.</summary>
     public int MaxProfileTypes { get; set; } = 4;
     public SheetSettings Sheets { get; set; } = new();
+    /// <summary>Members that share one profile (CASTA: "optimise per component"): none, mirror images, per role
+    /// (top chord, bottom chord, diagonals, verticals, legs ...) or all members the same.</summary>
+    public MemberGroups Groups { get; set; } = MemberGroups.None;
     /// <summary>The design must contain both steel and aluminium members (also switched on by the project: KUBO).</summary>
     public bool RequireBothMetals { get; set; }
     /// <summary>Fewest members of each metal when both metals are required.</summary>
@@ -55,6 +58,9 @@ public class OptimizerSettings
 }
 
 public record Candidate(Profiel Profile, Materiaal Material, double MassPerM);
+
+/// <summary>Which members share one profile in the optimizer.</summary>
+public enum MemberGroups { None, Mirror, Role, All }
 
 /// <summary>A member that was given the other metal by the optimizer.</summary>
 public sealed record MetalMove(string Label, bool ToAlu, bool ForSheets);
@@ -340,7 +346,7 @@ public static class Optimizer
     /// <summary>At most o.MaxProfileTypes different profiles: the profile used over the shortest total length is dropped and its
     /// members get the lightest remaining profile that still carries them (same rules as before), until the limit is reached.</summary>
     static void BeperkProfielen(Truss work, Materiaal fallback, AnalysisSettings a, OptimizerSettings o, List<Candidate> cands,
-                                Dictionary<Member, bool> forced, OptimizerResult res)
+                                Dictionary<Member, bool> forced, OptimizerResult res, Dictionary<Member, List<Member>> groep)
     {
         var perNaam = cands.GroupBy(c => c.Profile.Naam).ToDictionary(g => g.Key, g => g.First());
         for (int ronde = 0; ronde < 30; ronde++)
@@ -354,12 +360,12 @@ public static class Optimizer
                 var blijft = soorten.Where(n => n != weg).Select(n => perNaam[n]).OrderBy(c => c.MassPerM).ToList();
                 var nieuw = new Dictionary<Member, string>();
                 bool kan = true;
-                foreach (var m in work.Members.Where(m => work.Profiles.TryGetValue(m, out var x) && x == weg))
+                // per group (members of one group share the profile, so they move together)
+                foreach (var g in work.Members.Where(m => work.Profiles.TryGetValue(m, out var x) && x == weg).Select(m => groep[m]).Distinct())
                 {
-                    double L = work.Length(m);
-                    var c = blijft.FirstOrDefault(c => (!forced.TryGetValue(m, out var al) || c.Material.IsAlu == al) && N.Fits(c, m, L, o.MaxUtil, o.Sheets));
+                    var c = blijft.FirstOrDefault(c => g.All(m => (!forced.TryGetValue(m, out var al) || c.Material.IsAlu == al) && N.Fits(c, m, work.Length(m), o.MaxUtil, o.Sheets)));
                     if (c is null) { kan = false; break; }
-                    nieuw[m] = c.Profile.Naam;
+                    foreach (var m in g) nieuw[m] = c.Profile.Naam;
                 }
                 if (!kan) continue;
                 foreach (var kv in nieuw) work.Profiles[kv.Key] = kv.Value;
@@ -368,6 +374,56 @@ public static class Optimizer
             }
             if (!gelukt) { res.Warn($"Could not bring the design back to {o.MaxProfileTypes} different profiles."); return; }
         }
+    }
+
+    /// <summary>The group of every member (the member itself included): mirror images about the middle of the truss (x), the
+    /// members with the same role, or all members. Without groups every member is its own group.</summary>
+    public static Dictionary<Member, List<Member>> GroupMap(Truss t, MemberGroups g)
+    {
+        var uit = new Dictionary<Member, List<Member>>();
+        switch (g)
+        {
+            case MemberGroups.All:
+            {
+                var alle = t.Members.ToList();
+                foreach (var m in alle) uit[m] = alle;
+                break;
+            }
+            case MemberGroups.Role:
+            {
+                var rollen = Naming.Roles(t);
+                foreach (var grp in t.Members.GroupBy(m => rollen.TryGetValue(m, out var r) && r != "" ? r : "#" + m))
+                {
+                    var l = grp.ToList();
+                    foreach (var m in l) uit[m] = l;
+                }
+                break;
+            }
+            case MemberGroups.Mirror:
+            {
+                var pts = t.NodeNames.ToDictionary(n => n, n => t.P(n));
+                double xc = (pts.Values.Min(p => p.X) + pts.Values.Max(p => p.X)) / 2;
+                string? Spiegel(string n)
+                {
+                    var p = pts[n];
+                    var q = new Vec3(2 * xc - p.X, p.Y, p.Z);
+                    return pts.FirstOrDefault(kv => (kv.Value - q).Length < 1e-6).Key;
+                }
+                foreach (var m in t.Members)
+                {
+                    if (uit.ContainsKey(m)) continue;
+                    var a = Spiegel(m.A); var b = Spiegel(m.B);
+                    Member? w = a is null || b is null ? null : t.Members.Where(x => x.Has(a) && x.Has(b) && x.Other(a) == b).Select(x => (Member?)x).FirstOrDefault();
+                    var l = w is null || w.Value == m ? new List<Member> { m } : new List<Member> { m, w.Value };
+                    foreach (var x in l) uit[x] = l;
+                }
+                break;
+            }
+            default:
+                foreach (var m in t.Members) uit[m] = new List<Member> { m };
+                break;
+        }
+        return uit;
     }
 
     /// <summary>Total member length [m] per metal (false = steel, true = aluminium).</summary>
@@ -448,15 +504,38 @@ public static class Optimizer
         if (cands.Count == 0) { res.Warn("No candidate profiles: allow at least one material and one shape."); return res; }
         var labels = Naming.MemberLabels(work);
         var forced = new Dictionary<Member, bool>();          // member -> must be aluminium (true) / steel (false)
+        var groep = GroupMap(work, o.Groups);
 
         void Iterate(int max)
         {
             for (int it = 1; it <= max; it++)
             {
                 ct.ThrowIfCancellationRequested();
+                // a group has one metal: a member moved to the other metal takes its group along
+                foreach (var kv in forced.ToList())
+                    foreach (var g in groep[kv.Key]) forced.TryAdd(g, kv.Value);
                 var N = DesignForces(work, fallback, a);
                 int changed = 0;
                 res.NoSolution.Clear();
+                if (o.Groups != MemberGroups.None)
+                {
+                    foreach (var g in work.Members.Select(m => groep[m]).Distinct())
+                    {
+                        bool? alu = g.Select(m => forced.TryGetValue(m, out var al) ? al : (bool?)null).FirstOrDefault(x => x is not null);
+                        var best = cands.FirstOrDefault(c => (alu is null || c.Material.IsAlu == alu) && g.All(m => N.Fits(c, m, work.Length(m), o.MaxUtil, o.Sheets)));
+                        if (best is null)
+                        {
+                            res.NoSolution.AddRange(g);
+                            best = cands.Where(c => alu is null || c.Material.IsAlu == alu).OrderByDescending(c => c.Profile.Imin).First();
+                        }
+                        foreach (var m in g)
+                            if (!work.Profiles.TryGetValue(m, out var oud) || oud != best.Profile.Naam) { work.Profiles[m] = best.Profile.Naam; changed++; }
+                    }
+                    res.Iterations++;
+                    progress?.Report($"Iteration {res.Iterations}: {changed} member(s) changed");
+                    if (changed == 0) break;
+                    continue;
+                }
                 foreach (var m in work.Members)
                 {
                     double L = work.Length(m);
@@ -526,7 +605,9 @@ public static class Optimizer
         }
         bool beide = o.RequireBothMetals || t.Eisen?.BothMetals == true;
         if (beide && o.UseSteel && o.UseAluminium) BeideMetalen(work, fallback, a, o, cands, forced, labels, res, Iterate);
-        if (o.MaxProfileTypes > 0) BeperkProfielen(work, fallback, a, o, cands, forced, res);
+        if (o.MaxProfileTypes > 0) BeperkProfielen(work, fallback, a, o, cands, forced, res, groep);
+        if (o.Groups != MemberGroups.None)
+            res.Log.Add($"Member groups ({o.Groups}): {work.Members.Select(m => groep[m]).Distinct().Count()} group(s) with one profile each.");
         res.LogMoves();
         res.Design = DesignCheck.Run(work, fallback, a, labels, o.Sheets);
         if (LoadSet.Of(work) is { HasCases: true } set)

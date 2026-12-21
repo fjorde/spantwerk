@@ -150,6 +150,7 @@ public static class Lang
     // ------------------------------------------------------------------ patterns (texts with numbers / names)
     static readonly (Regex, string)[] Patronen =
     {
+        (new(@"^Member groups \((\w+)\): (\d+) group\(s\) with one profile each\.$"), "Staafgroepen ($1): $2 groep(en) met elk één profiel."),
         (new(@"^anchor (\d+) × M(\d+): shear (\S+) kN \+ tension (\S+) kN$"), "anker $1 × M$2: afschuiving $3 kN + trek $4 kN"),
         (new(@"^anchor (\d+) × M(\d+): shear (\S+) kN$"), "anker $1 × M$2: afschuiving $3 kN"),
         (new(@"^the support pulls down \((\S+) kN\): the anchor must be tightened, the foot cannot just rest on the plate$"), "de oplegging trekt omlaag ($1 kN): de ankerbout moet vastgezet worden, de voet kan niet los op de plaat staan"),
@@ -1141,5 +1142,10 @@ public static class Lang
         ["Anchor bolt on the base plate"] = "Ankerbout op de voetplaat",
         ["Anchor bolt class"] = "Klasse ankerbout",
         ["Anchor bolts per support"] = "Ankerbouten per oplegging",
+        ["Same profile for"] = "Zelfde profiel voor",
+        ["each member its own"] = "elke staaf een eigen",
+        ["mirror images"] = "spiegelbeelden",
+        ["each role (chords, diagonals, verticals, legs)"] = "elke rol (randen, diagonalen, stijlen, poten)",
+        ["all members"] = "alle staven",
     };
 }

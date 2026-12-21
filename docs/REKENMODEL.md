@@ -808,6 +808,8 @@ Gevolgen:
 
 **Met knoopplaten.** De optimalisator toetst bij elke kandidaat ook de knoopplaat aan beide staafeinden, net als `DesignCheck`: stuik, Whitmore-vloeien, netto doorsnede, uitscheuren en knik van de vrije plaatstrook (paragraaf 7). Een breder profiel geeft een bredere plaatstrook. Eerder koos F6 profielen waarbij de plaat in Toetsen afkeurde: Mammoet met knoopplaten kwam tot 1,9 keer te zwaar belaste platen, en de generator vond geen enkel geldig ontwerp. Nu vindt de generator 34 geldige Mammoet-ontwerpen; het eerste haalt na de stabiliteitsstap alle toetsen, met P5 85 kg. Faalt een staaf alleen op de plaat, dan zegt F6 dat: dikkere plaat, meer bouten of een andere vorm.
 
+**Staafgroepen.** In F6 kun je kiezen wie hetzelfde profiel krijgt: elke staaf een eigen (standaard), spiegelbeelden (gespiegeld om het midden van het vakwerk), elke rol (bovenrand, onderrand, diagonalen, stijlen, poten) of alle staven. Een groep krijgt het lichtste profiel dat elke staaf van de groep draagt, en heeft één metaal: gaat een staaf naar het andere metaal, dan gaat zijn groep mee. Minder verschillende profielen maakt de werkplaats eenvoudiger, maar het ontwerp zwaarder.
+
 **Stabiliteitsstap.** Een stijver profiel wordt alleen gekozen als het ook alle sterktetoetsen haalt (staaf, staafeinde, knoopplaat, knoopbout). Maken de wijzigingen het ontwerp slechter, doordat de krachten naar andere staven verschuiven, dan blijft het ontwerp zoals het was.
 
 **Generator.** Maakt veel indelingen van de geometrie (patronen, aantallen vakken, torens), optimaliseert ze allemaal parallel en rangschikt ze op massa. Een ontwerp is geldig als:

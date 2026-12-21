@@ -84,6 +84,8 @@ public partial class MainWindow
 
     // ------------------------------------------------------------------ optimizer
     static readonly string[] Vormen = { "strip", "hoek", "U", "koker", "2L", "2U" };
+    /// <summary>Choices for the member groups, in the order of <see cref="MemberGroups"/>.</summary>
+    static readonly string[] GroepNamen = { "each member its own", "mirror images", "each role (chords, diagonals, verticals, legs)", "all members" };
 
     async void DlgOptimaliseer()
     {
@@ -103,6 +105,7 @@ public partial class MainWindow
         velden.Add(new Veld("umax", "Maximum utilisation (1.0 = 100 %)", InvoerVenster.Tekst(_os.MaxUtil)));
         velden.Add(new Veld("types", "Max. different profiles (0 = no limit)", _os.MaxProfileTypes.ToString(CultureInfo.InvariantCulture)));
         velden.Add(new Veld("pl", "Must fit on the sheets (all cut pieces)", _os.RespectSheets ? "yes" : "no", Veld.JaNee));
+        velden.Add(new Veld("grp", "Same profile for", Lang.T(GroepNamen[(int)_os.Groups]), GroepNamen.Select(Lang.T).ToArray()));
         var r = InvoerVenster.Vraag(this, "Optimize: lightest profile per member", velden,
             string.Format(CultureInfo.CurrentCulture, Lang.T("Every member gets the lightest profile that carries its force × safety factor {0:0.##} (yielding, net section, buckling, torsional buckling, local buckling, joint eccentricity, bolts). Steel and aluminium are compared per member, the analysis is repeated with the new stiffness and self-weight until nothing changes, and members move to the other metal if a sheet is full."), _as.SafetyFactor) +
             " " + Lang.T(_as.Connections.GussetPlates ? "With gusset plates the plate at each member end is checked too." : "Bolted directly (no gusset plates): only angles and strips, each strong enough on its one node bolt.") +
@@ -121,6 +124,7 @@ public partial class MainWindow
             _os.MaxUtil = InvoerVenster.Getal(r["umax"]);
             _os.MaxProfileTypes = Math.Max(0, (int)InvoerVenster.Getal(r["types"]));
             _os.RespectSheets = r["pl"] == "yes";
+            _os.Groups = (MemberGroups)Math.Max(0, Array.FindIndex(GroepNamen, g => Lang.T(g) == r["grp"]));
         }
         catch (FormatException) { Dlg.Show(this, "Enter valid numbers.", "Optimize", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         if (!_os.UseSteel && !_os.UseAluminium || _os.Shapes.Count == 0)
