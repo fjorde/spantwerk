@@ -142,6 +142,7 @@ public partial class MainWindow
                 Stijl.Knop(Stijl.IRapport, "Calculation\nreport", "Web page with drawing, forces, profiles, utilisation, failure load and requirements (print as PDF)", Rekenverslag, accent: true),
                 Stijl.Knop(Stijl.ITabel, "Bill of\nmaterials", "Per profile: count, total length and mass (CSV for Excel)", Stuklijst),
                 Stijl.Knop(Stijl.IPlaat, "Cutting\nlist", "Strips to cut and fold (CSV)", Snijlijst),
+                Stijl.Knop(Stijl.ITabel, "Cost", "Cost estimate: material, cutting, folding, drilling, bolts and assembly, with your own prices", Kosten),
                 Stijl.Knop(Stijl.ITabel, "Assembly\nguide", "Parts, bolts, assembly order, node cards and the measuring plan of the test (web page, print as PDF)", Montagehandleiding),
                 Stijl.Knop(Stijl.IPlaat, "Workshop\ndrawings", "A3 drawing per piece: flat strip with folds, holes and notches, to scale (web page, print as PDF at 100 %)", Werktekeningen)),
             Stijl.Groep("Export",

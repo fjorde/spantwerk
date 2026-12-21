@@ -22,6 +22,8 @@ public class AppSettings
     public bool AutoConnect { get; set; }
     public bool Symmetry { get; set; }
     public string Snap { get; set; } = "Auto";
+    /// <summary>Prices for the cost estimate (Report > Cost).</summary>
+    public VakwerkFBD.Core.Design.CostSettings Costs { get; set; } = new();
 
     static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Spantwerk");
     static string File => Path.Combine(Folder, "settings.json");

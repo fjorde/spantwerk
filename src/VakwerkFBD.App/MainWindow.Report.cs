@@ -27,6 +27,47 @@ public partial class MainWindow
         return uit;
     }
 
+    /// <summary>Cost estimate of the open design (CostEstimate): the prices can be changed and are kept in the settings.</summary>
+    void Kosten()
+    {
+        if (_t.Members.Count == 0 || _t.Members.Any(m => !_t.Profiles.ContainsKey(m))) { Dlg.Show(this, Lang.T("Give every member a profile first (Optimize, F6)."), Lang.T("Cost estimate"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        var p = AppSettings.Current.Costs;
+        static string G(double v) => v.ToString("0.00", CultureInfo.InvariantCulture);
+        var r = InvoerVenster.Vraag(this, "Cost estimate", new[]
+        {
+            new Veld("st", "Steel DC01 [€/kg]", G(p.SteelPerKg)), new Veld("al", "Aluminium 1050A [€/kg]", G(p.AluPerKg)),
+            new Veld("cut", "Per cut [€]", G(p.PerCut)), new Veld("fold", "Per fold [€]", G(p.PerFold)),
+            new Veld("hole", "Per hole [€]", G(p.PerHole)), new Veld("notch", "Per notch [€]", G(p.PerNotch)),
+            new Veld("bolt", "Per bolt set, bought [€]", G(p.PerBolt)), new Veld("asm", "Assembly per bolt [€]", G(p.AssemblyPerBolt)),
+        }, Lang.T("Rough prices to compare designs, not a quote. The counts come from the workshop drawings and the assembly guide."));
+        if (r is null) return;
+        try
+        {
+            p.SteelPerKg = InvoerVenster.Getal(r["st"]); p.AluPerKg = InvoerVenster.Getal(r["al"]);
+            p.PerCut = InvoerVenster.Getal(r["cut"]); p.PerFold = InvoerVenster.Getal(r["fold"]);
+            p.PerHole = InvoerVenster.Getal(r["hole"]); p.PerNotch = InvoerVenster.Getal(r["notch"]);
+            p.PerBolt = InvoerVenster.Getal(r["bolt"]); p.AssemblyPerBolt = InvoerVenster.Getal(r["asm"]);
+            AppSettings.Current.Save();
+        }
+        catch (FormatException) { Dlg.Show(this, Lang.T("Enter valid numbers."), Lang.T("Cost estimate"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        CostResult k;
+        try { k = CostEstimate.Run(_t, _mat, _as, p, _os.Sheets); }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { Dlg.Show(this, ex.Message, Lang.T("Cost estimate"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        var ci = CultureInfo.CurrentCulture;
+        string E(double v) => "€ " + v.ToString("0.00", ci);
+        string tekst = string.Join("\n", new[]
+        {
+            string.Format(ci, Lang.T("Material: steel {0:0} g, aluminium {1:0} g"), k.Steel * 1000, k.Aluminium * 1000) + "    " + E(k.Material),
+            string.Format(ci, Lang.T("Workshop: {0} cuts, {1} folds, {2} holes, {3} notches"), k.Cuts, k.Folds, k.Holes, k.Notches) + "    " + E(k.Workshop),
+            string.Format(ci, Lang.T("Bolts: {0} sets"), k.Bolts) + "    " + E(k.BoltsCost),
+            string.Format(ci, Lang.T("Assembly: {0} bolts"), k.Bolts) + "    " + E(k.Assembly),
+            "",
+            Lang.T("Total") + "    " + E(k.Total),
+        });
+        Dlg.Show(this, tekst, Lang.T("Cost estimate"), MessageBoxButton.OK, MessageBoxImage.Information);
+        _status.Text = Lang.T("Cost estimate") + ": " + E(k.Total);
+    }
+
     void Stuklijst()
     {
         if (_t.Members.Count == 0) { _status.Text = "There are no members yet"; return; }
