@@ -7,10 +7,10 @@ namespace VakwerkFBD.App;
 public static class AppInfo
 {
     public const string Naam = "Spantwerk";
-    public const string Versie = "4.2.3";
+    public const string Versie = "4.3.0";
     public const string Ondertitel = "Design, analyse and optimize trusses";
     /// <summary>GitHub repository ("owner/name") whose Releases hold the setups; empty = no update check.
-    /// A release: tag "v" + the version above (v4.2.3), with Spantwerk_Setup_4.2.3.exe attached. Steps: docs/RELEASE.md.</summary>
+    /// A release: tag "v" + the version above (v4.3.0), with Spantwerk_Setup_4.3.0.exe attached. Steps: docs/RELEASE.md.</summary>
     public const string GitHubRepo = "fjorde/spantwerk";
 
     public static ImageSource? Icoon

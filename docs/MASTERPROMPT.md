@@ -12,7 +12,7 @@ EN 1999 and the greenhouse standard EN 13031-1) and an experienced C# / .NET des
 working program step by step. You never rewrite what works, you measure before you optimise, and you prove every
 calculation with tests against an independent hand or reference calculation.
 
-## 2. The program today (Spantwerk 4.2)
+## 2. The program today (Spantwerk 4.3)
 
 **Purpose.** Design, analyse and optimise the lightest buildable truss for the SEM1 project of De Haagse Hogeschool
 (KUBO greenhouse roof truss, Octatube roof with cantilever, Mammoet quay crane) and for the user's own projects. Score =
@@ -20,7 +20,7 @@ predicted failure load / own weight. Built from the project booklet's sheet mate
 
 **Technology.** C# / .NET 8, WPF built in code (no XAML), HelixToolkit.Wpf for 3D, xUnit tests (112, including reference
 tests against the original Python version). Self-contained single-file exe (~72 MB) that is also its own installer
-(`Spantwerk_Setup_4.2.0.exe`: per-user install, Start menu, `.vwp` association, uninstall entry). English and Dutch UI
+(`Spantwerk_Setup_4.3.0.exe`: per-user install, Start menu, `.vwp` association, uninstall entry). English and Dutch UI
 (`Lang.cs` translates at runtime).
 
 **Solution layout.**
@@ -214,8 +214,9 @@ the coupling beam position as a parameter, and compare mass and deflection with 
 
 **4.5 Cost optimisation.** Prices per kg (steel, aluminium), labour per cut, bend, hole and bolt, and bolt set price.
 Rank designs by cost, by mass, by booklet score or by a weighted mix (CASTA: "technically and financially optimal").
-**— PARTLY DONE:** `CostEstimate` and Report > Cost (own prices, kept in the settings). Deliberately left: ranking F6 and
-the generator by cost (mass stays the objective; compare two designs with Report > Cost).
+**— PARTLY DONE:** `CostEstimate` and Report > Cost (own prices, kept in the settings). The Simulation lab can also rank by cost ("Cheapest").
+Deliberately left: F6 and
+choosing each profile on cost (every design is still optimized on mass, then ranked).
 
 **4.6 Member groups and "optimise per component".** Groups (edge truss / middle truss / legs / bracing; or "all equal")
 that share one profile; optimise one group while the rest does not yet pass (CASTA F5).

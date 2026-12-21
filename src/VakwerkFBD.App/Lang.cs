@@ -150,6 +150,8 @@ public static class Lang
     // ------------------------------------------------------------------ patterns (texts with numbers / names)
     static readonly (Regex, string)[] Patronen =
     {
+        (new(@"^Cheapest so far: (.+)$"), "Goedkoopste tot nu toe: $1"),
+        (new(@"^Cheapest generated design: (.+)$"), "Goedkoopste gegenereerde ontwerp: $1"),
         (new(@"^Member groups \((\w+)\): (\d+) group\(s\) with one profile each\.$"), "Staafgroepen ($1): $2 groep(en) met elk één profiel."),
         (new(@"^anchor (\d+) × M(\d+): shear (\S+) kN \+ tension (\S+) kN$"), "anker $1 × M$2: afschuiving $3 kN + trek $4 kN"),
         (new(@"^anchor (\d+) × M(\d+): shear (\S+) kN$"), "anker $1 × M$2: afschuiving $3 kN"),
@@ -1172,5 +1174,6 @@ public static class Lang
         ["Moving point load on the bottom chord (q in kN)"] = "Rijdende puntlast op de onderrand (q in kN)",
         ["Moving point load on the top chord (q in kN)"] = "Rijdende puntlast op de bovenrand (q in kN)",
         ["A moving load (trolley) is a point load q [kN] put on every chord node in turn; the check keeps the worst position. Seismic: q is the horizontal acceleration a/g; it pushes sideways on the permanent weight, the self-weight and 0.8 × the crop, in both directions (accidental combination G + AEd + ψ2·Q)."] = "Een rijdende last (trolley) is een puntlast q [kN] die om de beurt op elke randknoop staat; de toets houdt de slechtste stand. Aardbeving: q is de horizontale versnelling a/g; die duwt zijwaarts op het blijvende gewicht, het eigen gewicht en 0,8 × het gewas, in beide richtingen (buitengewone combinatie G + AEd + ψ2·Q).",
+        ["Cheapest (cost estimate, prices under Report > Cost)"] = "Goedkoopste (kostenraming, prijzen onder Rapport > Kosten)",
     };
 }

@@ -1,3 +1,4 @@
+using VakwerkFBD.Core.Project;
 using VakwerkFBD.Core.Design;
 using VakwerkFBD.Core.Model;
 using Xunit;
@@ -31,5 +32,18 @@ public class CostEstimateTests
         foreach (var m in t.Members) t.Profiles[m] = "AL hoek 15x15x1.5";
         var al = CostEstimate.Run(t, Optimizer.Steel, new AnalysisSettings(), p);
         Assert.True(al.Aluminium > 0 && al.Steel == 0);
+    }
+
+    [Fact]
+    public void Generator_ranks_by_cost_when_prices_are_given()
+    {
+        var e = Requirements.Default("KUBO");
+        var (a, o, prijzen) = (new AnalysisSettings(), new OptimizerSettings(), new CostSettings());
+        var res = DesignGenerator.Run(e, Optimizer.Steel, a, o, 1, default, null, rankByCost: prijzen);
+        Assert.True(res.Count > 1);
+        Assert.All(res, g => Assert.InRange(g.Cost!.Value, 1, 1000));
+        Assert.Equal(res.Select(g => g.Cost).OrderBy(c => c), res.Select(g => g.Cost));
+        Assert.Equal(CostEstimate.Run(res[0].Model, Optimizer.Steel, a, prijzen, o.Sheets).Total, res[0].Cost!.Value, 6);
+        Assert.All(DesignGenerator.Run(e, Optimizer.Steel, a, o, 1, default, null), g => Assert.Null(g.Cost));
     }
 }

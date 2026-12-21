@@ -20,8 +20,17 @@ public record GeneratedDesign(int Index, string Pattern, string Shape, string De
     public double Mass => Result.Design?.TotalMass ?? double.MaxValue;
     /// <summary>Booklet score: predicted failure load / own weight.</summary>
     public double Efficiency => Result.Design?.Efficiency ?? 0;
-    /// <summary>Lower is better: own mass, or minus the booklet score.</summary>
-    public double Rank(bool byEfficiency) => byEfficiency ? -Efficiency : Mass;
+    /// <summary>Estimated cost [€] (<see cref="CostEstimate"/>); only filled in when the designs are ranked by cost. A design whose
+    /// cost cannot be estimated gets double.MaxValue, so it ends up last.</summary>
+    public double? Cost { get; init; }
+    /// <summary>The same design with its cost estimated again (after the profiles changed).</summary>
+    public GeneratedDesign WithCost(Materiaal fallback, AnalysisSettings a, CostSettings prices, SheetSettings? sheets)
+    {
+        try { return this with { Cost = CostEstimate.Run(Model, fallback, a, prices, sheets).Total }; }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { return this with { Cost = double.MaxValue }; }
+    }
+    /// <summary>Lower is better: the cost when it was estimated, else own mass or minus the booklet score.</summary>
+    public double Rank(bool byEfficiency) => Cost ?? (byEfficiency ? -Efficiency : Mass);
 }
 
 /// <summary>Progress of a generator run (reported after every design).</summary>
@@ -687,7 +696,7 @@ public static class DesignGenerator
     /// <summary>Generate, optimize and rank. Progress is reported after every design; the result is sorted lightest valid first.</summary>
     public static List<GeneratedDesign> Run(Requirements e, Materiaal fallback, AnalysisSettings a, OptimizerSettings o, int level,
                                             CancellationToken ct, IProgress<GeneratorProgress>? progress, bool threeD = false, double torsionMm = 0,
-                                            bool rankByEfficiency = false, LegMode legs = LegMode.All)
+                                            bool rankByEfficiency = false, LegMode legs = LegMode.All, CostSettings? rankByCost = null)
     {
         var layouts = Layouts(e, level, threeD, a.Connections, legs);
         if (torsionMm > 0)                                       // off-centre load: every design is optimized for the twisting moment
@@ -720,6 +729,7 @@ public static class DesignGenerator
                     catch (InvalidOperationException) { }
                 }
                 var g = new GeneratedDesign(i + 1, l.Pattern, l.Shape, l.Description, r) { AlphaCrGlobal = acr };
+                if (rankByCost is not null && g.Valid) g = g.WithCost(fallback, a, rankByCost, o.Sheets);
                 alle.Add(g);
                 GeneratorProgress p;
                 lock (slot)
