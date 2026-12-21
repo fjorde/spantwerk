@@ -1164,5 +1164,8 @@ public static class Lang
         ["Cost"] = "Kosten",
         ["Total"] = "Totaal",
         ["Cost estimate: material, cutting, folding, drilling, bolts and assembly, with your own prices"] = "Kostenraming: materiaal, knippen, zetten, boren, bouten en montage, met je eigen prijzen",
+        ["Questions"] = "Vragen",
+        ["Frequently asked questions with a search box: getting started, calculation, F6, joints, making it."] = "Veelgestelde vragen met een zoekvak: beginnen, rekenen, F6, verbindingen, maken.",
+        ["Frequently asked questions, with a search box"] = "Veelgestelde vragen, met een zoekvak",
     };
 }

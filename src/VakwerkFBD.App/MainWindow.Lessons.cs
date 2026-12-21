@@ -21,6 +21,8 @@ public partial class MainWindow
 
     void DlgOefentoets() => new PracticeWindow(this, toets: true).Show();
 
+    void DlgFaq() => new FaqWindow(this).Show();
+
     void Rondleiding()
     {
         if (_tour is { IsLoaded: true }) { _tour.Activate(); return; }

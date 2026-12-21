@@ -164,6 +164,7 @@ public partial class MainWindow
                 Stijl.Knop(Stijl.IRapport, "Practice\ntest", "Ten questions of every kind, one answer each and no hints; at the end the score, a grade and the worked solutions", DlgOefentoets)),
             Stijl.Groep("Guide",
                 Stijl.Knop(Stijl.IPlay, "Tour", "A guided tour through Spantwerk in ten steps", Rondleiding),
+                Stijl.Knop(Stijl.IInfo, "Questions", "Frequently asked questions, with a search box", DlgFaq),
                 Stijl.Knop(Stijl.IInfo, "How it\nworks", "Short guide", () => ToonUitleg(true))));
 
         var instellingen = Rij(

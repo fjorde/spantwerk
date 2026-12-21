@@ -464,6 +464,7 @@ public partial class MainWindow
                     case "lesson": VerbergWelkom(); ToonTab(5); DlgLesstof(); break;
                     case "practice": DlgOefenen(); break;
                     case "test": DlgOefentoets(); break;
+                    case "faq": DlgFaq(); break;
                     default: VerbergWelkom(); ToonTab(5); Rondleiding(); break;
                 }
             };
