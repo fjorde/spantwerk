@@ -794,6 +794,10 @@ Gevolgen:
 - Octatube, alleen hoeken: P5 in de Monte-Carlo van 52 naar 93 kg.
 - Mammoet: de staven bij de voet dragen meer dan één M5-bout in stuik kan hebben in plaat van 1 tot 2 mm. Er is dan geen geldig ontwerp met alleen knoopbouten. De optimalisator meldt welke staven het zijn en raadt knoopplaten, een grotere bout of een andere vorm aan.
 
+**Met knoopplaten.** De optimalisator toetst bij elke kandidaat ook de knoopplaat aan beide staafeinden, net als `DesignCheck`: stuik, Whitmore-vloeien, netto doorsnede, uitscheuren en knik van de vrije plaatstrook (paragraaf 7). Een breder profiel geeft een bredere plaatstrook. Eerder koos F6 profielen waarbij de plaat in Toetsen afkeurde: Mammoet met knoopplaten kwam tot 1,9 keer te zwaar belaste platen, en de generator vond geen enkel geldig ontwerp. Nu vindt de generator 34 geldige Mammoet-ontwerpen; het eerste haalt na de stabiliteitsstap alle toetsen, met P5 85 kg. Faalt een staaf alleen op de plaat, dan zegt F6 dat: dikkere plaat, meer bouten of een andere vorm.
+
+**Stabiliteitsstap.** Een stijver profiel wordt alleen gekozen als het ook alle sterktetoetsen haalt (staaf, staafeinde, knoopplaat, knoopbout). Maken de wijzigingen het ontwerp slechter, doordat de krachten naar andere staven verschuiven, dan blijft het ontwerp zoals het was.
+
 **Generator.** Maakt veel indelingen van de geometrie (patronen, aantallen vakken, torens), optimaliseert ze allemaal parallel en rangschikt ze op massa. Een ontwerp is geldig als:
 
 - de sterkte voldoet;

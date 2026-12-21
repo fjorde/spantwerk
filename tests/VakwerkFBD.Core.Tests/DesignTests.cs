@@ -220,6 +220,26 @@ public class GeneratorTests
         Assert.Contains(r.Warnings, w => w.Contains("node bolt") && w.Contains("gusset plates"));
     }
 
+    [Fact]
+    public void Mammoet_with_gusset_plates_passes_every_check_after_the_stability_step()
+    {
+        // the optimizer checks the gusset plate at each member end (as DesignCheck does), and the stability step only takes
+        // stiffer profiles that still pass the strength checks
+        var e = Requirements.Default("Mammoet");
+        var a = new AnalysisSettings();
+        a.Connections.GussetPlates = true;
+        var t = DesignGenerator.Layouts(e, 1, a.Connections)[0].Model;
+        t.Eisen = e.Clone();
+        var o = new OptimizerSettings();
+        var r = Optimizer.Run(t, Optimizer.Steel, a, o);
+        Assert.True(r.Valid, string.Join("; ", r.Warnings));
+        Assert.All(r.Design!.Members, m => Assert.True(m.UtilGusset <= 1.0 + 1e-9, $"{m.Label} gusset {m.UtilGusset:0.00}"));
+        var (s, st, _) = Optimizer.Stabilize(r, Optimizer.Steel, a, o, VakwerkFBD.Core.Solver.JointType.SemiRigid);
+        Assert.True(s.Valid);
+        var cr = CheckReport.Run(s.Model, Optimizer.Steel, a);
+        Assert.True(cr.Ok, $"{cr.Governing?.Item} {cr.Governing?.Check} {cr.Governing?.Util:0.00}");
+    }
+
     [Theory]
     [InlineData("KUBO")]
     [InlineData("Octatube")]
