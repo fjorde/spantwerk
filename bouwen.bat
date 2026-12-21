@@ -1,5 +1,5 @@
 @echo off
-rem Spantwerk bouwen: testen, Spantwerk.exe maken en de installer (Spantwerk_Setup_4.2.0.exe).
+rem Spantwerk bouwen: testen, Spantwerk.exe maken en de installer (Spantwerk_Setup_4.3.0.exe).
 rem Nodig: .NET 8 SDK.
 cd /d "%~dp0"
 
@@ -12,14 +12,14 @@ echo === 1/3 Testen (rekenkern tegen de uitkomsten van de Python-versie) ===
 dotnet test tests\VakwerkFBD.Core.Tests\VakwerkFBD.Core.Tests.csproj -c Release || goto fout
 echo.
 echo === 2/3 Programma maken (een bestand, .NET zit erin) ===
-dotnet publish src\VakwerkFBD.App\VakwerkFBD.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish\Spantwerk_4.2.0 || goto fout
-copy /y installer\README.txt publish\Spantwerk_4.2.0\README.txt >nul
+dotnet publish src\VakwerkFBD.App\VakwerkFBD.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish\Spantwerk_4.3.0 || goto fout
+copy /y installer\README.txt publish\Spantwerk_4.3.0\README.txt >nul
 echo.
 echo === 3/3 Installer maken ===
 rem De installer zit in Spantwerk.exe zelf: een kopie met "Setup" in de naam opent het installatievenster.
-copy /y publish\Spantwerk_4.2.0\Spantwerk.exe publish\Spantwerk_Setup_4.2.0.exe >nul || goto fout
+copy /y publish\Spantwerk_4.3.0\Spantwerk.exe publish\Spantwerk_Setup_4.3.0.exe >nul || goto fout
 echo.
-echo Klaar:  publish\Spantwerk_Setup_4.2.0.exe  (installer)  en  publish\Spantwerk_4.2.0\Spantwerk.exe  (los programma)
+echo Klaar:  publish\Spantwerk_Setup_4.3.0.exe  (installer)  en  publish\Spantwerk_4.3.0\Spantwerk.exe  (los programma)
 start "" "%~dp0publish"
 pause
 exit /b 0

@@ -10,7 +10,7 @@
     <Product>Spantwerk</Product>
     <Description>Design, analyse and optimize trusses</Description>
     <ApplicationIcon>..\..\assets\Spantwerk.ico</ApplicationIcon>
-    <Version>4.2.3</Version>
+    <Version>4.3.0</Version>
     <StartupObject>VakwerkFBD.App.Program</StartupObject>
     <!-- HelixToolkit.Wpf 2.24 is voor .NET Framework gebouwd maar werkt op .NET 8: waarschuwing NU1701 verbergen -->
     <NoWarn>$(NoWarn);NU1701</NoWarn>

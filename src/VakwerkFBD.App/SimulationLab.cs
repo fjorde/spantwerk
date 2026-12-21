@@ -148,8 +148,9 @@ public class SimulationLab : Window
     readonly ComboBox _diepte = new(), _metalen = new(), _dim = new(), _soorten = new(), _rang = new(), _benen = new(), _aandeel = new();
     static readonly double[] Aandelen = { 0.2, 0.3, 0.4, 0.5, 0.0 };
     DesignGenerator.LegMode Benen => (DesignGenerator.LegMode)Math.Max(0, _benen.SelectedIndex);
-    bool OpScore => _rang.SelectedIndex >= 1;
+    bool OpScore => _rang.SelectedIndex is 1 or 2;
     bool OpRobuust => _rang.SelectedIndex == 2;
+    bool OpKosten => _rang.SelectedIndex == 3;
     bool DrieD => _dim.SelectedIndex != 1;
     static readonly double[] Reserves = { 1.0, 0.90, 0.85, 0.80 };
     readonly ComboBox _reserve = new();
@@ -237,6 +238,7 @@ public class SimulationLab : Window
         bool drie = DrieD;
         double torsie = _torsie.Value;
         bool score = OpScore;
+        var prijzen = OpKosten ? AppSettings.Current.Costs.Clone() : null;
         var benen = Benen;
         _stop = new CancellationTokenSource();
         var ct = _stop.Token;
@@ -276,7 +278,7 @@ public class SimulationLab : Window
             if (p.NewBest && p.Best is not null) _besteLijn.Add((p.Done, p.Best.Mass));
         });
         List<GeneratedDesign> res;
-        try { res = await Task.Run(() => DesignGenerator.Run(e, Optimizer.Steel, a, o, niveau, ct, voortgang, drie, drie ? torsie : 0, score, benen)); }
+        try { res = await Task.Run(() => DesignGenerator.Run(e, Optimizer.Steel, a, o, niveau, ct, voortgang, drie, drie ? torsie : 0, score, benen, prijzen)); }
         catch (Exception ex) when (ex is InvalidOperationException or OperationCanceledException) { res = _geldig.OrderBy(x => x.Rank(score)).ToList(); }
         await Task.Delay(300);                 // let the last progress reports arrive
         _genKlok.Stop();
@@ -307,7 +309,7 @@ public class SimulationLab : Window
         }
         if (_stabCheck.IsChecked == true && res.Count > 0 && !gestopt)
             res = await StabiliteitRonde(res, a, o, drie, naam, OpRobuust ? _lijst.ItemsSource as List<SimRij> : null);
-        if (res.Count > 0) Toon(res[0].Model.Clone(), $"{(OpRobuust ? "Most robust design" : score ? "Best generated design (booklet score)" : "Lightest generated design")}: {res[0].Pattern}, {res[0].Shape} · {res[0].Description}");
+        if (res.Count > 0) Toon(res[0].Model.Clone(), $"{(OpRobuust ? "Most robust design" : prijzen is not null ? "Cheapest generated design" : score ? "Best generated design (booklet score)" : "Lightest generated design")}: {res[0].Pattern}, {res[0].Shape} · {res[0].Description}");
         else if (!gestopt && getest == 0)
         {
             _genTekst.Text = Lang.T("0 layouts");
@@ -345,6 +347,7 @@ public class SimulationLab : Window
         var vg = new Progress<int>(k => _genTekst.Text = $"{Lang.T("Stability")}: {k} / {top}");
         var lijst = res.Take(top).ToList();
         var oud = lijst.Select(g => g.Mass).ToArray();
+        var prijzen = AppSettings.Current.Costs.Clone();
         Bezig(true, "");
         var uit = await Task.Run(() =>
         {
@@ -355,6 +358,7 @@ public class SimulationLab : Window
                 {
                     var (nieuw, st, n) = Optimizer.Stabilize(lijst[i].Result, Optimizer.Steel, a, o, VakwerkFBD.Core.Solver.JointType.SemiRigid);
                     if (n > 0) lijst[i] = lijst[i] with { Result = nieuw };
+                    if (n > 0 && lijst[i].Cost is not null) lijst[i] = lijst[i].WithCost(Optimizer.Steel, a, prijzen, o.Sheets);
                     r[i] = (st.MaxUtil, st.AlphaCr, st.Ok && nieuw.Valid, n);
                 }
                 catch (InvalidOperationException) { r[i] = (double.PositiveInfinity, 0, false, 0); }
@@ -391,6 +395,23 @@ public class SimulationLab : Window
         return volgorde.Select(i => lijst[i]).Concat(res.Skip(top)).ToList();
     }
 
+    /// <summary>After another choice of ranking: estimates the cost of the designs found so far, or drops it again.</summary>
+    async Task HerprijsLijst()
+    {
+        var oud = _geldig.ToList();
+        var nieuw = oud.Select(g => g with { Cost = null }).ToList();
+        if (OpKosten)
+        {
+            var (a, prijzen, platen) = (_as.Clone(), AppSettings.Current.Costs.Clone(), _os.Sheets.Clone());
+            Bezig(true, "");
+            nieuw = await Task.Run(() => nieuw.AsParallel().AsOrdered().Select(g => g.WithCost(Optimizer.Steel, a, prijzen, platen)).ToList());
+            Bezig(false, "");
+        }
+        if (_bezigGen || _geldig.Count != oud.Count) return;            // a new run started in the meantime
+        _geldig.Clear();
+        _geldig.AddRange(nieuw);
+    }
+
     void GenVernieuw(bool einde)
     {
         var p = _laatste;
@@ -403,15 +424,15 @@ public class SimulationLab : Window
         {
             double staal = d.Members.Where(m => m.Material is { IsAlu: false }).Sum(m => m.Mass);
             double alu = d.Members.Where(m => m.Material is { IsAlu: true }).Sum(m => m.Mass);
-            _genBeste.Text = $"{(OpScore ? "Best score so far" : "Lightest so far")}: {d.TotalMass * 1000:0} g  (steel {staal * 1000:0} g, aluminium {alu * 1000:0} g, joints {d.ConnectionMass * 1000:0} g)  ·  " +
-                             $"fails at {d.FailureLoadKg:0} kg  ·  efficiency {d.Efficiency:0}×  ·  {b.Pattern}, {b.Shape}, {b.Description}" + Acr(b.AlphaCrGlobal) +
+            _genBeste.Text = $"{(b.Cost is not null ? "Cheapest so far" : OpScore ? "Best score so far" : "Lightest so far")}: {d.TotalMass * 1000:0} g  (steel {staal * 1000:0} g, aluminium {alu * 1000:0} g, joints {d.ConnectionMass * 1000:0} g)  ·  " +
+                             $"fails at {d.FailureLoadKg:0} kg  ·  efficiency {d.Efficiency:0}×  ·  {b.Pattern}, {b.Shape}, {b.Description}" + Prijs(b) + Acr(b.AlphaCrGlobal) +
                              (b.Result.SteelThickness > 0 || b.Result.AluThickness > 0 ? $"  ·  sheets: {Dikte(b.Result)}" : "");
         }
         else _genBeste.Text = p.Done > 0 ? "No design carries the load yet ..." : "";
         // ranking: the 30 lightest valid designs
         var top = _geldig.OrderBy(x => x.Rank(OpScore)).ThenBy(x => x.Mass).Take(30).ToList();
         int nr = 1;
-        _lijst.ItemsSource = top.Select(g => RijVan(nr++, $"{g.Pattern}, {g.Shape} · {g.Description}" + Acr(g.AlphaCrGlobal), g.Model, g.Design!, Dikte(g.Result))).ToList();
+        _lijst.ItemsSource = top.Select(g => RijVan(nr++, $"{g.Pattern}, {g.Shape} · {g.Description}" + Prijs(g) + Acr(g.AlphaCrGlobal), g.Model, g.Design!, Dikte(g.Result))).ToList();
         // drawing: the design being tested (live) or the best one
         var toon = einde ? p.Best : _live.IsChecked == true ? p.Latest : p.Best;
         if (toon is not null && toon != _getoond && toon.Design is not null)
@@ -424,6 +445,9 @@ public class SimulationLab : Window
 
     /// <summary>Global buckling factor of the whole design, when the generator calculated it (above 1 = stable, higher is stiffer).</summary>
     static string Acr(double? a) => a is double v ? (double.IsPositiveInfinity(v) ? "  ·  αcr > 1000" : $"  ·  αcr {v:0.0}") : "";
+
+    /// <summary>Estimated cost, when the designs are ranked by cost.</summary>
+    static string Prijs(GeneratedDesign g) => g.Cost is double c && c < double.MaxValue ? $"  ·  € {c:0.00}" : "";
 
     static string Dikte(OptimizerResult r) =>
         string.Join(" / ", new[] { r.SteelThickness > 0 ? $"steel {r.SteelThickness:0.#}" : null, r.AluThickness > 0 ? $"alu {r.AluThickness:0.#}" : null }.Where(x => x is not null)) + " mm";
@@ -550,9 +574,9 @@ public class SimulationLab : Window
         if (_soorten.SelectedItem is null) _soorten.SelectedItem = "4";
         _soorten.SelectionChanged += (_, _) => _os.MaxProfileTypes = _soorten.SelectedItem as string is string v && int.TryParse(v, out var nv) ? nv : 0;
         sp.Children.Add(Rij("Different profiles", _soorten));
-        _rang.ItemsSource = new[] { "Lightest (own mass)", "Booklet score (load ÷ own weight)", "Robust score (5 % lower bound ÷ own weight)" }.Select(Lang.T).ToArray();
+        _rang.ItemsSource = new[] { "Lightest (own mass)", "Booklet score (load ÷ own weight)", "Robust score (5 % lower bound ÷ own weight)", "Cheapest (cost estimate, prices under Report > Cost)" }.Select(Lang.T).ToArray();
         _rang.SelectedIndex = 0;
-        _rang.SelectionChanged += (_, _) => { if (!_bezigGen && _laatste is not null) GenVernieuw(true); };
+        _rang.SelectionChanged += async (_, _) => { if (!_bezigGen && _laatste is not null) { await HerprijsLijst(); GenVernieuw(true); } };
         sp.Children.Add(Rij("Rank by", _rang));
         _reserve.ItemsSource = new[] { "none (N up to 100 %)", "10 % (N up to 90 %)", "15 % (N up to 85 %)", "20 % (N up to 80 %)" }.Select(Lang.T).ToArray();
         _reserve.SelectedIndex = 0;
