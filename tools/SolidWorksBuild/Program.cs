@@ -26,7 +26,8 @@ if (args.Length > 2 && args[2] == "probe") { sb.ProbeBalloons(Path.Combine(args[
 static string VwpNaam(string s) { foreach (var c in Path.GetInvalidFileNameChars()) s = s.Replace(c, '_'); return string.IsNullOrWhiteSpace(s) ? "Spant" : s.Trim(); }
 var t0 = DateTime.Now;
 sb.PartDrawings = !(args.Length > 2 && args[2] == "asmdrw");            // asmdrw: only the assembly drawing (quicker test)
-sb.Build(drawings: args.Length > 2 && (args[2] == "drw" || args[2] == "asmdrw"));
+try { sb.Build(drawings: args.Length > 2 && (args[2] == "drw" || args[2] == "asmdrw")); }
+catch (InvalidOperationException ex) { Console.WriteLine("problem: " + ex.Message); return 4; }
 Console.WriteLine($"built in {(DateTime.Now - t0).TotalSeconds:0} s: {sb.AssemblyPath}");
 
 // checks: mate errors, under-defined components, every component at its planned place
