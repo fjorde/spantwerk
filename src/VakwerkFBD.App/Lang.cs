@@ -52,7 +52,7 @@ public static class Lang
         ("Deflection: ", "Doorbuiging: "), ("Stability: ", "Stabiliteit: "),
         ("no member passes through the free space", "geen staaf door de vrij te houden ruimte"),
         (", free space at ", ", vrije ruimte op "), ("; it does not fit anywhere between the bolts either", "; hij past ook nergens tussen de bouten"),
-        (", tower legs on the bolts (", ", torenpoten op de bouten ("), ("walls ", "wanden "), ("outer bolt left", "buitenste bout links"),
+        (", cross braced tower legs on the bolts (", ", torenpoten met kruisverband op de bouten ("), (" crosses)", " kruisen)"), (", tower legs (double cross bracing, coupling beam at ", ", torenpoten (dubbel schoorvak, koppelbalk op "), (", tower legs (cross bracing, ", ", torenpoten (kruisverband, "),(", tower legs on the bolts (", ", torenpoten op de bouten ("), ("walls ", "wanden "), ("outer bolt left", "buitenste bout links"),
         ("outer bolt right", "buitenste bout rechts"),
         ("Statically INdeterminate, degree", "Statisch ONbepaald, graad"), ("Statically determinate", "Statisch bepaald"),
         ("MECHANISM (under-determined)", "MECHANISME (onderbepaald)"), ("unknown(s) short", "onbeke(n)de(n) tekort"), ("Empty model", "Leeg model"),
