@@ -168,7 +168,8 @@ nodal-load editing per case, and EN 13031-1 class presets.
   tube (nodes ML / MR at `OverTubeHeight` = tube top + 6 mm, horizontal ML-MR, crossing diagonals to the top chord, ties
   ML-T(k-1) / MR-T(k+2)); top chord therefore ≥ OverTubeHeight + 100 mm. Used by `Kubo()` and `KuboPortaal(yOverBuis)`.
   All 70 kg on one load node: 32 mm → 0.86 mm (+105 g); generator 2D quick: 56 valid, lightest 1350 g, one-sided 0.41 mm.
-  **To do:** an eccentric (one-sided) tube load case in the strength check, so members are also sized for it.
+  **DONE (4.3):** `SkewLoad` (shift `SkewMm`, pull angle `SkewDegrees`): group "Skewed load" in the check overview, and F6
+  sizes for it. The Core default is off; the app starts with 10 mm and 2°.
 - **Result windows made clearer (4.2):** `OptimizerResultWindow` replaces the optimizer message box (cards: mass, failure
   load, utilisation, deflection; material and sheets; moved members grouped as chips; warnings in red). Core:
   `OptimizerResult.Moves` (`MetalMove`), `Warnings`, `BoltChoice`, `ThicknessCombos`; the log has one summary line per kind
@@ -215,7 +216,7 @@ the coupling beam position as a parameter, and compare mass and deflection with 
 **4.5 Cost optimisation.** Prices per kg (steel, aluminium), labour per cut, bend, hole and bolt, and bolt set price.
 Rank designs by cost, by mass, by booklet score or by a weighted mix (CASTA: "technically and financially optimal").
 **— PARTLY DONE:** `CostEstimate` and Report > Cost (own prices, kept in the settings). The Simulation lab can also rank by cost ("Cheapest").
-Deliberately left: F6 and
+Deliberately left:
 choosing each profile on cost (every design is still optimized on mass, then ranked).
 
 **4.6 Member groups and "optimise per component".** Groups (edge truss / middle truss / legs / bracing; or "all equal")
