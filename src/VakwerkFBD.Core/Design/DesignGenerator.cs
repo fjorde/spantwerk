@@ -101,8 +101,10 @@ public static class DesignGenerator
     /// width of each base plate (outer edge of the pallet to the end of the truss), so no extra slanting leg is needed.</param>
     /// <param name="hoekschoren">Towers only: a corner brace from the top of each outer tower post to the top chord end of the roof
     /// truss, so the roof truss is held at two nodes per tower (a stiff corner instead of a hinge).</param>
+    /// <param name="kruisKoppel">&gt; 0 = cross bracing ("dubbel schoorvak"): every tower panel X-braced, with coupling beams
+    /// between the crosses; with two panels the coupling beam lies at this fraction of the tower height.</param>
     public static Truss Kubo(Requirements e, string pattern, string shape, double span, double hOnder, double dh, int velden, int benen, int torenVelden = 0,
-                             bool hoekschoren = false)
+                             bool hoekschoren = false, double kruisKoppel = 0)
     {
         double P = e.Pallet.Breedte, m = e.Massa;
         var t = new Truss(2);
@@ -115,8 +117,8 @@ public static class DesignGenerator
         var (k, N) = KuboRoof(t, e, pattern, shape, xl, xr, midden, hOnder, dh, velden, velden);
         if (torenVelden > 0)
         {
-            Toren(t, "L", 0.0, "B0", torenVelden);
-            Toren(t, "R", P, $"B{N}", torenVelden);
+            Toren(t, "L", 0.0, "B0", torenVelden, kruisKoppel);
+            Toren(t, "R", P, $"B{N}", torenVelden, kruisKoppel);
             if (hoekschoren)
             {
                 t.AddMember($"LP{torenVelden}", "T0");
@@ -209,8 +211,11 @@ public static class DesignGenerator
     /// <paramref name="x0"/> to x0 + 900 mm, and on each side a braced wall fills the room between the pallet edge and the free
     /// space. Each wall narrows to its bolt at the bottom (a triangle on the bolt) and rises as a zigzag of
     /// <paramref name="wandVelden"/> panels (no horizontals, so even the 52.5 mm wall beside a free space on the bolt can be built
-    /// with members of at least 100 mm) up to the truss end, and a top node tied to both chord ends.</summary>
-    public static Truss KuboOnBolts(Requirements e, string pattern, string shape, double x0, double hOnder, double dh, int velden, int wandVelden)
+    /// with members of at least 100 mm) up to the truss end, and a top node tied to both chord ends. With <paramref name="kruis"/>
+    /// the walls are cross braced instead ("dubbel schoorvak"): X-crosses stacked with a coupling beam between them, which needs
+    /// walls of at least 100 mm.</summary>
+    public static Truss KuboOnBolts(Requirements e, string pattern, string shape, double x0, double hOnder, double dh, int velden, int wandVelden,
+                                    bool kruis = false)
     {
         var vr = e.VrijeRuimtes[0];
         var gp = e.Grondplaten.OrderBy(Requirements.Mid).ToList();
@@ -226,8 +231,8 @@ public static class DesignGenerator
         int kL = Math.Max(1, (int)Math.Round(velden * lenL / gem)), kR = Math.Max(1, (int)Math.Round(velden * lenR / gem));
         var t = new Truss(2);
         var (k, N) = KuboRoof(t, e, pattern, shape, xl, xr, midden, hOnder, dh, kL, kR);
-        Wall(t, "L", xoL, xl, xsL, "B0", "T0", wandVelden);
-        Wall(t, "R", xoR, xr, xsR, $"B{N}", $"T{N}", wandVelden);
+        Wall(t, "L", xoL, xl, xsL, "B0", "T0", wandVelden, kruis);
+        Wall(t, "R", xoR, xr, xsR, $"B{N}", $"T{N}", wandVelden, kruis);
         TubeLoad(t, e.Massa, k);
         t.Eisen = e.Clone();                                    // the free space where this design leaves it
         var v = t.Eisen.VrijeRuimtes[0];
@@ -239,7 +244,9 @@ public static class DesignGenerator
     /// at <paramref name="xs"/>: inner nodes {pre}I1.. on the face (the top one is the truss end <paramref name="bEnd"/>), outer nodes
     /// {pre}O1.. on the pallet edge half a panel lower, zigzag diagonals between them, posts along both lines, a triangle down to the
     /// bolt {pre}S and an outer top node halfway up the end panel tied to <paramref name="bEnd"/> and the top chord end <paramref name="tEnd"/>.</summary>
-    static void Wall(Truss t, string pre, double xo, double xi, double xs, string bEnd, string tEnd, int velden)
+    /// With <paramref name="kruis"/> the outer nodes lie level with the inner ones, every panel gets both diagonals (an X) and a
+    /// coupling beam closes each cross: the posts buckle over one panel and the wall is stiffer in shear.
+    static void Wall(Truss t, string pre, double xo, double xi, double xs, string bEnd, string tEnd, int velden, bool kruis = false)
     {
         int q = Math.Max(1, velden);
         double H = t.P(bEnd).Y;
@@ -249,7 +256,7 @@ public static class DesignGenerator
         t.AddNode(S, xs, 0);
         for (int j = 1; j <= q; j++)
         {
-            t.AddNode(O(j), xo, H * (j - 0.5) / q);
+            t.AddNode(O(j), xo, kruis ? H * j / q : H * (j - 0.5) / q);
             if (j < q) t.AddNode(I(j), xi, H * j / q);
         }
         t.AddMember(S, O(1));
@@ -260,6 +267,7 @@ public static class DesignGenerator
             t.AddMember(O(j), O(j + 1));
             t.AddMember(I(j), I(j + 1));
             t.AddMember(I(j), O(j + 1));
+            if (kruis) t.AddMember(O(j), I(j + 1));
             t.AddMember(O(j + 1), I(j + 1));
         }
         // top of the wall: an outer node halfway up the truss end panel, tied to both chord ends (a stiff corner; a single brace
@@ -305,13 +313,15 @@ public static class DesignGenerator
 
     /// <summary>Braced tower leg: an outer post at <paramref name="xBuiten"/> and an inner post under the truss end node, both on the
     /// base plate, with horizontals and alternating diagonals in <paramref name="velden"/> panels.</summary>
-    static void Toren(Truss t, string pre, double xBuiten, string binnenTop, int velden)
+    static void Toren(Truss t, string pre, double xBuiten, string binnenTop, int velden, double koppel = 0)
     {
         var top = t.P(binnenTop);
         double xb = top.X, h = top.Y;
+        bool kruis = koppel > 0;
+        if (kruis && (velden < 2 || koppel >= 1)) throw new ArgumentException("cross bracing needs a tower of at least two panels");
         for (int i = 0; i <= velden; i++)
         {
-            double y = h * i / velden;
+            double y = kruis && velden == 2 && i == 1 ? h * koppel : h * i / velden;
             t.AddNode($"{pre}P{i}", xBuiten, y);
             if (i < velden) t.AddNode($"{pre}Q{i}", xb, y);
         }
@@ -321,7 +331,8 @@ public static class DesignGenerator
             t.AddMember($"{pre}P{i}", $"{pre}P{i + 1}");
             t.AddMember(Q(i), Q(i + 1));
             if (i > 0) t.AddMember($"{pre}P{i}", Q(i));
-            if (i % 2 == 0) t.AddMember($"{pre}P{i}", Q(i + 1)); else t.AddMember(Q(i), $"{pre}P{i + 1}");
+            if (kruis) { t.AddMember($"{pre}P{i}", Q(i + 1)); t.AddMember(Q(i), $"{pre}P{i + 1}"); }
+            else if (i % 2 == 0) t.AddMember($"{pre}P{i}", Q(i + 1)); else t.AddMember(Q(i), $"{pre}P{i + 1}");
         }
         t.AddMember($"{pre}P{velden}", binnenTop);
         t.AddSupport($"{pre}P0", "scharnier");
@@ -545,6 +556,8 @@ public static class DesignGenerator
                     if (legs == LegMode.SingleLegs) break;
                     var plekken = vr.Schuift ? Templates.Reeks(vr.SchuifMin, vr.SchuifMax, n + 1, 4) : new[] { vr.X0 };
                     var wanden = legs == LegMode.Towers || level >= 2 ? new[] { 2, 3, 4 } : new[] { 2, 3 };
+                    // cross braced walls ("dubbel schoorvak") from the normal search on, where the walls are wide enough
+                    var kruisWand = legs == LegMode.Towers || level >= 2 ? new[] { false, true } : new[] { false };
                     foreach (var pat in Patterns)
                         foreach (var shape in new[] { "flat", "gable", "arch" })
                             foreach (var x0 in plekken)
@@ -552,14 +565,16 @@ public static class DesignGenerator
                                     foreach (var dh in binnen ? tops.Select(y => Templates.PyRound(y - h, 3)) : dhs)
                                         foreach (var v in new[] { 1, 2, 3, 4 }.Take(n))
                                             foreach (var q in wanden)
+                                            foreach (var kr in kruisWand)
                                             {
                                                 double wl = x0 - e.Bouwruimte.X0, wr = e.Bouwruimte.X1 - x0 - (vr.X1 - vr.X0);
+                                                if (kr && Math.Min(wl, wr) < KuboMinMember - 1e-9) continue;     // coupling beams of at least 100 mm
                                                 Voeg(pat, shape, $"walls {wl * 1000:0.#} + {wr * 1000:0.#}, bottom {Mm(h)}, depth {Mm(dh)}, {v}+{v} panels, " +
-                                                                 $"tower legs on the bolts ({q} panels)",
+                                                                 (kr ? $"cross braced tower legs on the bolts ({q} crosses)" : $"tower legs on the bolts ({q} panels)"),
                                                      () =>
                                                      {
                                                          if (h + dh > yMax + 1e-9) throw new InvalidOperationException();
-                                                         var k = KuboOnBolts(e, pat, shape, x0, h, dh, v, q);
+                                                         var k = KuboOnBolts(e, pat, shape, x0, h, dh, v, q, kr);
                                                          if (k.Members.Any(m => k.Length(m) < KuboMinMember - 1e-9)) throw new InvalidOperationException();
                                                          return k;
                                                      });
@@ -575,24 +590,32 @@ public static class DesignGenerator
                                  ? (legs == LegMode.Towers || level >= 2 ? new[] { 3, 4, 5 } : new[] { 3, 4 })     // panels short enough for one strip
                                  : legs == LegMode.Towers ? (level == 1 ? new[] { 2, 3 } : new[] { 2, 3, 4 })
                                  : level switch { 1 => new[] { 3 }, 2 => new[] { 3, 4 }, _ => new[] { 2, 3, 4 } }) benen.Add((0, tv));
+                // double cross bracing ("dubbel schoorvak"): towers of two X-braced panels with a coupling beam between them
+                // (with strips of limited length the crosses are stacked in as many panels as the plain towers)
+                var opties = benen.Select(x => (x.Item1, x.Item2, 0.0)).ToList();
+                if (legs != LegMode.SingleLegs)
+                {
+                    foreach (var f in level >= 2 ? new[] { 0.4, 0.5, 0.6 } : new[] { 0.5 }) opties.Add((0, 2, f));
+                    foreach (var tv in benen.Where(x => x.toren > 2).Select(x => x.toren).Distinct().ToList()) opties.Add((0, tv, 0.5));
+                }
                 foreach (var pat in Patterns)
                     foreach (var shape in new[] { "flat", "gable", "arch" })
                         foreach (var sp in spans)
                             foreach (var h in hon)
                                 foreach (var dh in binnen ? tops.Select(y => Templates.PyRound(y - h, 3)) : dhs)
                                     foreach (var v in velden)
-                                        foreach (var (b, tv) in benen)
+                                        foreach (var (b, tv, kk) in opties)
                                         foreach (var hs in tv > 0 ? (binnen ? new[] { true } : new[] { false, true }) : new[] { false })
                                         {
                                             // towers stand between the pallet edge and the truss end: at least 80 mm wide and on the base plate
                                             double breedte = (P - sp) / 2;
                                             if (tv > 0 && (breedte < 0.08 || breedte > e.Grondplaten.Min(g => g.X1 - g.X0) + 1e-9)) continue;
                                             Voeg(pat, shape, $"span {Mm(sp)}, bottom {Mm(h)}, depth {Mm(dh)}, {v}+{v} panels" +
-                                                 (tv > 0 ? $", tower legs ({tv} panels)" + (hs ? ", corner braces" : "") : b == 4 ? ", 4 legs" : ""),
+                                                 (tv > 0 ? (kk > 0 ? (tv == 2 ? $", tower legs (double cross bracing, coupling beam at {kk * 100:0} %)" : $", tower legs (cross bracing, {tv} panels)") : $", tower legs ({tv} panels)") + (hs ? ", corner braces" : "") : b == 4 ? ", 4 legs" : ""),
                                                  () =>
                                                  {
                                                      if (h + dh > yMax + 1e-9) throw new InvalidOperationException();
-                                                     var k = Kubo(e, pat, shape, sp, h, dh, v, b, tv, hs);
+                                                     var k = Kubo(e, pat, shape, sp, h, dh, v, b, tv, hs, kk);
                                                      // no tiny members: every member at least 100 mm, so the bolts fit and it can be built
                                                      if (k.Members.Any(m => k.Length(m) < KuboMinMember - 1e-9)) throw new InvalidOperationException();
                                                      return k;

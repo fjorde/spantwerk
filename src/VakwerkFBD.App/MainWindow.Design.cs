@@ -40,6 +40,9 @@ public partial class MainWindow
             new Veld("gp", "Joints", Lang.T(c.GussetPlates ? "With gusset plates" : "Bolted directly (no gusset plates)"), new[] { Lang.T("Bolted directly (no gusset plates)"), Lang.T("With gusset plates") }),
             new Veld("gm", "Count bolts and gusset plates in the mass", c.IncludeMass ? "yes" : "no", Veld.JaNee),
             new Veld("ga", "Gusset area per member end [mm²]", InvoerVenster.Tekst(c.GussetAreaPerEnd)),
+            new Veld("ad", "Anchor bolt on the base plate", $"M{c.AnchorDiameter}", new[] { "M6", "M8", "M10", "M12" }),
+            new Veld("ak", "Anchor bolt class", BoutKlasse(c.AnchorFub), new[] { "8.8", "10.9" }),
+            new Veld("an", "Anchor bolts per support", c.AnchorsPerSupport.ToString(CultureInfo.InvariantCulture)),
         }, "These settings are used by Solve, the optimizer and the simulation lab. The predicted failure load is calculated without safety factor; " +
            "the working load = failure load / safety factor.");
         if (r is null) return;
@@ -61,6 +64,9 @@ public partial class MainWindow
             c.IncludeMass = r["gm"] == "yes";
             c.GussetPlates = r["gp"] == Lang.T("With gusset plates");
             c.GussetAreaPerEnd = InvoerVenster.Getal(r["ga"]);
+            c.AnchorDiameter = int.Parse(r["ad"][1..], CultureInfo.InvariantCulture);
+            c.AnchorFub = r["ak"] == "8.8" ? 800 : 1000;
+            c.AnchorsPerSupport = Math.Max(1, (int)InvoerVenster.Getal(r["an"]));
         }
         catch (FormatException)
         {
@@ -78,6 +84,8 @@ public partial class MainWindow
 
     // ------------------------------------------------------------------ optimizer
     static readonly string[] Vormen = { "strip", "hoek", "U", "koker", "2L", "2U" };
+    /// <summary>Choices for the member groups, in the order of <see cref="MemberGroups"/>.</summary>
+    static readonly string[] GroepNamen = { "each member its own", "mirror images", "each role (chords, diagonals, verticals, legs)", "all members" };
 
     async void DlgOptimaliseer()
     {
@@ -97,10 +105,11 @@ public partial class MainWindow
         velden.Add(new Veld("umax", "Maximum utilisation (1.0 = 100 %)", InvoerVenster.Tekst(_os.MaxUtil)));
         velden.Add(new Veld("types", "Max. different profiles (0 = no limit)", _os.MaxProfileTypes.ToString(CultureInfo.InvariantCulture)));
         velden.Add(new Veld("pl", "Must fit on the sheets (all cut pieces)", _os.RespectSheets ? "yes" : "no", Veld.JaNee));
+        velden.Add(new Veld("grp", "Same profile for", Lang.T(GroepNamen[(int)_os.Groups]), GroepNamen.Select(Lang.T).ToArray()));
         var r = InvoerVenster.Vraag(this, "Optimize: lightest profile per member", velden,
-            $"Every member gets the lightest profile that carries its force × safety factor {_as.SafetyFactor:0.##} (yielding, net section, buckling, " +
-            "torsional buckling, local buckling, joint eccentricity, bolts). Steel and aluminium are compared per member, the analysis is repeated with " +
-            "the new stiffness and self-weight until nothing changes, and members move to the other metal if a sheet is full. " + PlaatOpties.Samenvatting(_os));
+            string.Format(CultureInfo.CurrentCulture, Lang.T("Every member gets the lightest profile that carries its force × safety factor {0:0.##} (yielding, net section, buckling, torsional buckling, local buckling, joint eccentricity, bolts). Steel and aluminium are compared per member, the analysis is repeated with the new stiffness and self-weight until nothing changes, and members move to the other metal if a sheet is full."), _as.SafetyFactor) +
+            " " + Lang.T(_as.Connections.GussetPlates ? "With gusset plates the plate at each member end is checked too." : "Bolted directly (no gusset plates): only angles and strips, each strong enough on its one node bolt.") +
+            "\n\n" + PlaatOpties.Samenvatting(_os));
         if (r is null) return;
         try
         {
@@ -115,6 +124,7 @@ public partial class MainWindow
             _os.MaxUtil = InvoerVenster.Getal(r["umax"]);
             _os.MaxProfileTypes = Math.Max(0, (int)InvoerVenster.Getal(r["types"]));
             _os.RespectSheets = r["pl"] == "yes";
+            _os.Groups = (MemberGroups)Math.Max(0, Array.FindIndex(GroepNamen, g => Lang.T(g) == r["grp"]));
         }
         catch (FormatException) { Dlg.Show(this, "Enter valid numbers.", "Optimize", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         if (!_os.UseSteel && !_os.UseAluminium || _os.Shapes.Count == 0)
@@ -454,6 +464,7 @@ public partial class MainWindow
                     case "lesson": VerbergWelkom(); ToonTab(5); DlgLesstof(); break;
                     case "practice": DlgOefenen(); break;
                     case "test": DlgOefentoets(); break;
+                    case "faq": DlgFaq(); break;
                     default: VerbergWelkom(); ToonTab(5); Rondleiding(); break;
                 }
             };

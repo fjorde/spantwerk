@@ -31,6 +31,11 @@ public class ConnectionSettings
     /// <summary>Gusset plate thickness [mm] wanted; the thickness used is the nearest sheet that exists in the plate material,
     /// not thicker (GussetCheck.Thickness: DC01 only comes in 1 and 1.5 mm).</summary>
     public double GussetThickness { get; set; } = 2.0;
+    /// <summary>Anchor bolts that hold each support on the base plate (booklet: M10). Diameter [mm], fub [N/mm2] (800 = class 8.8,
+    /// the class is not given in the booklet) and number per support (SupportCheck).</summary>
+    public int AnchorDiameter { get; set; } = 10;
+    public double AnchorFub { get; set; } = 800;
+    public int AnchorsPerSupport { get; set; } = 1;
     /// <summary>Include gusset plates and bolts in the structure mass.</summary>
     public bool IncludeMass { get; set; } = true;
 

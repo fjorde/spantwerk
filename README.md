@@ -12,20 +12,23 @@ rekenen in gecompileerde code. Projectbestanden (.vwp) zijn uitwisselbaar met de
 | Rekenkern: knopenmethode en stijfheidsmethode (verplaatsingen, statisch onbepaald), 2D en 3D | getest tegen Python |
 | **Materialen**: S235/S355 koudgevormd en warmgewalst, aluminium 6082-T6 en 6063-T6, projectplaat aluminium 1050A en staal DC01 | getest tegen Python |
 | **Profielen**: 344 stuks - ronde buis (CHS), vierkante en rechthoekige koker (SHS/RHS, afgeronde hoeken EN 10219-2, ook de uitgebreide wanddiktes), plaatprofielen koker / U / hoek uit 1 / 1,5 / 2 mm | getest tegen Python |
-| **Profielkeuze (F6)**: per staaf het lichtste profiel - trek (vloeien, netto doorsnede, excentrische aansluiting), druk (knik, doorsnedeklasse en plooien, buig-wringknik, excentriciteit in de knoop), slankheid; plus een uniform profiel | getest tegen Python (20 gevallen) |
+| **Profielkeuze (F6)**: per staaf het lichtste profiel - trek (vloeien, netto doorsnede, excentrische aansluiting), druk (knik, doorsnedeklasse en plooien, buig-wringknik, excentriciteit in de knoop), slankheid; plus een uniform profiel. Direct gebout (zonder knoopplaten) alleen hoeken en strips, elk sterk genoeg op zijn ene knoopbout; met knoopplaten ook de plaat aan elk staafeinde. Loopt een staaf vast op de knoopbout, dan biedt F6 aan opnieuw te optimaliseren met knoopplaten. **Staafgroepen**: spiegelbeelden, elke rol of alle staven hetzelfde profiel. De ontwerpgenerator biedt ook wanden met **kruisverbanden** (dubbel schoorvak) | getest tegen Python (20 gevallen) |
 | **3D met echte profielen**: buis, koker, U en hoek op ware grootte; kleur naar kracht of materiaal | |
 | Profieltabel met benutting (groen / oranje / rood) en wat maatgevend is; benutting ook in het eigenschappenpaneel | |
 | Projectsjablonen KUBO / Octatube / Mammoet met eisen, eisencontrole, maten aanpassen | getest tegen Python |
 | 2D naar 3D (spanten met gordingen en windverband) | getest tegen Python |
 | Opslaan als SolidWorks: STEP met de profielen als volumes (buis met echte cilinders) + macro met hartlijnen | getest tegen Python |
 | **Toetsoverzicht** in een eigen venster (Berekenen > Checks): staven, staafeinden, verlengingen, knoopplaten, knoopbouten, doorbuiging met boutspeling, stabiliteit en werkplaats (boutbreedte, staaflengte); tabel kopiëren naar Excel | |
-| **Stabiliteit**: knikvormen en αcr, tweede orde met imperfectie; na F6 automatisch getoetst, met aanbod om te verstijven | |
+| **Stabiliteit**: knikvormen en αcr, tweede orde met imperfectie; na F6 automatisch getoetst, met aanbod om te verstijven (alleen met profielen die sterk genoeg blijven) | |
 | **Testdag** (bezwijklast als bandbreedte over 200 gebouwde exemplaren, doorbuiging met boutspeling, eisen), **handberekening** per staaf met **Ritter-controle**, **eigenfrequenties**; testresultaat en eigen trekproeven invoeren en vergelijken met de voorspelling | |
 | **Rekenverslag** (webpagina met tekening, reacties, krachten, profielen, toetsoverzicht, handberekening, Ritter, eigenfrequenties, stabiliteit, eisen; afdrukken als PDF) en **stuklijst** (CSV) | |
+| **Lastgevallen** (Berekenen > Load cases): sneeuw, wind, gewas, onderhoud, blijvend; ook een **rijdende puntlast** over de onder- of bovenrand (slechtste stand) en **aardbeving** als vervangende horizontale kracht; combinaties volgens EN 1990 | getest |
+| **Opleggingen en ankerbouten** in het toetsoverzicht: reacties, opwaartse kracht, afschuiving en trek in de ankers | getest |
+| **Kostenraming** (Rapport > Kosten): materiaal, knippen, zetten, gaten, bouten en montage met je eigen prijzen | getest |
 | **Montagehandleiding en meetplan** (Rapport > Assembly guide): onderdelen, bouten klaarleggen, montagevolgorde, knoopkaarten met de laagvolgorde op de bout, controlematen en laststappen met de verwachte doorzakking | |
 | **Werktekeningen A3 zonder SolidWorks** (Rapport > Workshop drawings): per soort stuk de vlakke strook met zetlijnen, gaten en uitsparingen, bemaat en op schaal, met stukkenlijst en titelblok | |
 | **Bouwen in SolidWorks** (Rapport > Build in SolidWorks): gebout model met hoeken, bouten en mates, controles, stuklijst en werkplaatstekeningen; alleen op een pc met SolidWorks | |
-| **Leren**, een eigen onderdeel (tabblad Leren en een blok op het startscherm): lesstof "Zo wordt er gerekend" in hoofdstukken met voorbeelden uit je eigen ontwerp, de handberekening, **oefenen** (oplegreacties, staafkrachten, trek of druk, spanning, knik; met hints en uitwerking), een **oefentoets** van tien vragen zonder hints met cijfer en nakijken, en een **rondleiding** in tien stappen | getest (oefenopgaven tegen de rekenkern) |
+| **Leren**, een eigen onderdeel (tabblad Leren en een blok op het startscherm): lesstof "Zo wordt er gerekend" in hoofdstukken met voorbeelden uit je eigen ontwerp, de handberekening, **oefenen** (oplegreacties, staafkrachten, trek of druk, spanning, knik; met hints en uitwerking), een **oefentoets** van tien vragen zonder hints met cijfer en nakijken, een **rondleiding** in tien stappen en **veelgestelde vragen** met zoekvak | getest (oefenopgaven tegen de rekenkern) |
 | Lint met tabbladen Vakwerk / Berekenen / Beeld / Rapport, eigenschappenpaneel, ongedaan maken | |
 | Logo, programmapictogram en installer (Inno Setup) | |
 

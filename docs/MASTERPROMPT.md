@@ -86,8 +86,8 @@ snow, **earthquake** and crop; new modules in development). Neither web page lis
 **4.1 Load cases and combinations (EN 1990 + EN 13031-1 style). — DONE in Spantwerk 4.2 (Analysis > Load cases):** snow,
 wind (pressure/suction, at right angles to the roof), crop, maintenance, permanent and own loads as line loads on the top or
 bottom chord; EN 1990 eq. 6.10 combinations (γG 1.35/1.0, γQ 1.5, ψ0 per kind, all editable); envelope per member; the
-optimizer designs for every combination; SLS deflection. Still to do: earthquake as an equivalent horizontal load
-(EN 1998-1 lateral force method, e.g. a seismic coefficient × mass), load cases in the Simulation lab's generator,
+optimizer designs for every combination; SLS deflection. Earthquake — DONE: kind Seismic, q = a/g on G + self-weight +
+ψ2·Q, accidental combination G ± AEd + Σψ2·Q in ±x (and ±y in 3D). Still to do: load cases in the Simulation lab's generator,
 nodal-load editing per case, and EN 13031-1 class presets.
 - Load cases: self-weight, permanent installations, test load (the booklet case), crop load (also a 2nd, raised crop
   layer hanging from the truss), snow (with reduction factor Ct for heated greenhouses), wind (pressure and suction,
@@ -175,7 +175,7 @@ nodal-load editing per case, and EN 13031-1 class presets.
   of move instead of a line per member. `DeflectionWindow` rebuilt: result tiles (stiffness / superposition / unit load),
   warning banner, Fx/Fy/Fz columns, share bars (red adds, blue counters), members under 0.5 % folded into one line,
   totals in a fixed footer.
-  **To do:** the optimizer settings dialog still mixes English and Dutch in its description text.
+  The optimizer settings dialog is now fully translated (done).
 - **KUBO on the outer bolts (4.2, new project dimensions):** only the outer bolts hold the structure, 52.5 mm from each pallet
   edge (`Requirements.KuboBout`; base plates of ±5 mm = `OnBolts`). The 900 × 700 free space may lie anywhere between them
   (`FreeSpace.SchuifMin/SchuifMax`, JSON `schuif_min/schuif_max`): the walls beside it share 195 mm. The check slides it to the
@@ -209,15 +209,23 @@ nodal-load editing per case, and EN 13031-1 class presets.
 **4.4 Double cross bracing ("dubbel schoorvak") as a generator option.** Two X-crosses stacked with an intermediate
 coupling beam; halves the column buckling length and stiffens the bay. Add as a tower/bracing variant in 2D and 3D, with
 the coupling beam position as a parameter, and compare mass and deflection with single bracing.
+**— DONE:** cross braced walls for KUBO on the bolts (level ≥ 2, walls ≥ 100 mm wide; lightest about 2.25 kg against
+1.73 kg zigzag) and X-braced towers (coupling beam at 40/50/60 % for two panels). Test `CrossBracingTests`.
 
 **4.5 Cost optimisation.** Prices per kg (steel, aluminium), labour per cut, bend, hole and bolt, and bolt set price.
 Rank designs by cost, by mass, by booklet score or by a weighted mix (CASTA: "technically and financially optimal").
+**— PARTLY DONE:** `CostEstimate` and Report > Cost (own prices, kept in the settings). Deliberately left: ranking F6 and
+the generator by cost (mass stays the objective; compare two designs with Report > Cost).
 
 **4.6 Member groups and "optimise per component".** Groups (edge truss / middle truss / legs / bracing; or "all equal")
 that share one profile; optimise one group while the rest does not yet pass (CASTA F5).
+**— DONE:** F6 "Same profile for": each member, mirror images, each role, all members (`MemberGroups`). Left: optimise
+one group only.
 
 **4.7 Joint and support checks.** Per node: bolt group (shear, bearing, block tearing), member end distances, and at the
 base plates: reactions, uplift and the M10 anchor bolts. Show each check in the report.
+**— DONE:** node bolts, gusset plates, member ends (earlier) and `SupportCheck` (reactions, uplift, anchor shear +
+tension) in the check report.
 
 ### Priority 3 — output and service
 
@@ -225,9 +233,12 @@ base plates: reactions, uplift and the M10 anchor bolts. Show each check in the 
 every check, the load derivation explained step by step, and the input — exported as PDF and as a printable HTML.
 
 **4.9 Moving load (trolley) as an influence-line case:** load positions along the chord; envelope of all positions.
+**— DONE:** distribution MovingBottom / MovingTop; one alternative case per chord node (`LoadSet.Expanded`).
 
 **4.10 Help and updates:** context help per input field, an in-app "check for updates" (version file on a URL the user
 configures), and a FAQ page.
+**— DONE:** update check (earlier) and Learn > Questions (17 questions, English and Dutch, with search). Left: context
+help per input field (the tooltips cover most of it).
 
 **Out of scope for now** (CASTA has them, but they do not serve a truss project): greenhouse glass panes, energy
 indicators (U-value, ventilation openings), and the Extranet forum. Note them as possible later modules.

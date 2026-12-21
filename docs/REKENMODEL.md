@@ -190,6 +190,16 @@ Verdeelde belastingen worden naar de knopen gebracht, de helft van elk staafdeel
 
 Per staaf onthoudt Spantwerk de maatgevende combinatie (de omhullende). Voor een kasklasse kunnen de factoren worden aangepast aan EN 13031-1.
 
+**Rijdende last (invloedsomhullende).** Een rijdende puntlast Q [kN] (trolley, buisrailkar, iemand die het dak reinigt) op de onder- of bovenrand wordt om de beurt op elke randknoop gezet. Elke stand is een eigen geval van dezelfde soort, dus een alternatief: de omhullende over alle combinaties is dan per staaf de slechtste stand, de invloedsomhullende. Tussen de knopen staat de last niet; voor een scharnierend vakwerk geeft een last op een knoop de grootste staafkracht.
+
+**Aardbeving (vervangende horizontale kracht).** Volgens de methode met laterale krachten (EN 1998-1 §4.3.3.2) duwt een aardbeving zijwaarts met F = (a/g) · W per knoop, met W het gewicht dat op die knoop hangt: de blijvende lasten, het eigen gewicht en ψ2 maal de veranderlijke lasten. Het is een buitengewone combinatie (EN 1990 vgl. 6.12b):
+
+```
+G  ±  AEd  +  Σ ψ2,i · Q_i        ψ2 : gewas 0,8 (opslag, categorie E) ; sneeuw en wind 0 ; onderhoud 0 ; overig 0,3
+```
+
+AEd werkt in +x en -x (in 3D ook ±y). a/g is de rekenwaarde van de horizontale versnelling (inclusief gedragsfactor); voor Nederland buiten Groningen is die praktisch nul, dus dit geval is bedoeld voor projecten in een aardbevingsgebied.
+
 ---
 
 ## 5. Staaftoets: trek, druk en knik
@@ -411,6 +421,18 @@ Zonder knoopplaten (2D) klemt in elke knoop één bout alle staven die daar same
 - **Stuik:** van elke staaf op de bout, als paragraaf 6 met één bout. De optimalisator neemt deze eis mee (paragraaf 19).
 
 Niet meegenomen: buiging van de bout over een hoge stapel. Daarom is een lage stapel beter.
+
+### 8.1 Opleggingen en ankerbouten
+
+Bestand: `Design/SupportCheck.cs`. De projectboekjes zetten de constructie met M10-bouten op een voetplaat. Per oplegknoop:
+
+- **Reactie:** de vectorsom van de oplegkrachten onder de rekenlast (testlast × veiligheidsfactor).
+- **Opwaartse kracht:** omhoog is y in 2D en z in 3D. Een reactie naar beneden betekent dat de voet omhoog getrokken wordt; de ankers krijgen trek F_t,Ed = opwaarts / n.
+- **Afschuiving:** het horizontale deel, F_v,Ed = horizontaal / n.
+- **Weerstand per anker** (EN 1993-1-8 tabel 3.4): F_t,Rd = 0,9 · f_ub · A_s / γM2 en F_v,Rd = α_v · f_ub · A_s / γM2. Voor M10 8.8 is dat 33,4 en 22,3 kN.
+- **Combinatie:** F_v,Ed / F_v,Rd + F_t,Ed / (1,4 F_t,Rd) ≤ 1.
+
+Maat, klasse en aantal ankers per oplegging staan in Lasten & veiligheid (standaard 1 × M10 8.8; het boekje noemt geen klasse). Bij Mammoet trekt de kraan de achterste voet omhoog: die moet vastgebout zijn. Niet getoetst: de voetplaat en de ondergrond (die geeft het project), en de stuik van de voetstaaf op het anker.
 
 ---
 
@@ -795,6 +817,12 @@ Gevolgen:
 - Mammoet: de staven bij de voet dragen meer dan één M5-bout in stuik kan hebben in plaat van 1 tot 2 mm. Er is dan geen geldig ontwerp met alleen knoopbouten. De optimalisator meldt welke staven het zijn en raadt knoopplaten, een grotere bout of een andere vorm aan.
 
 **Met knoopplaten.** De optimalisator toetst bij elke kandidaat ook de knoopplaat aan beide staafeinden, net als `DesignCheck`: stuik, Whitmore-vloeien, netto doorsnede, uitscheuren en knik van de vrije plaatstrook (paragraaf 7). Een breder profiel geeft een bredere plaatstrook. Eerder koos F6 profielen waarbij de plaat in Toetsen afkeurde: Mammoet met knoopplaten kwam tot 1,9 keer te zwaar belaste platen, en de generator vond geen enkel geldig ontwerp. Nu vindt de generator 34 geldige Mammoet-ontwerpen; het eerste haalt na de stabiliteitsstap alle toetsen, met P5 85 kg. Faalt een staaf alleen op de plaat, dan zegt F6 dat: dikkere plaat, meer bouten of een andere vorm.
+
+**Kostenraming.** Rapport > Kosten telt de massa per metaal (staal DC01, aluminium 1050A), de sneden, zettingen, gaten en uitsparingen uit de werktekeningen en de bouten uit de montagehandleiding, en vermenigvuldigt ze met prijzen die je zelf invult (standaard: staal € 3/kg, aluminium € 8/kg, snede € 0,30, zetting € 0,40, gat € 0,15, uitsparing € 0,30, boutset € 0,25, montage € 0,20 per bout). Het is een ruwe raming om ontwerpen te vergelijken, geen offerte. F6 en de generator rangschikken nog op massa.
+
+**Dubbel schoorvak.** De generator biedt bij KUBO op de bouten vanaf de normale zoektocht ook wanden met kruisverbanden: elk wandvak krijgt beide diagonalen (een X) en een koppelbalk sluit elk kruis af. De stijlen knikken dan over één vak en de wand is stijver op afschuiving, maar het ontwerp is zwaarder (KUBO: lichtste ongeveer 2,25 kg tegen 1,73 kg met de zigzagwand). Het kan alleen waar beide wanden minstens 100 mm breed zijn. Bij losse torens (zonder bouten) zijn kruisvakken er ook, met bij twee vakken de koppelbalk op 40, 50 of 60 % van de hoogte.
+
+**Staafgroepen.** In F6 kun je kiezen wie hetzelfde profiel krijgt: elke staaf een eigen (standaard), spiegelbeelden (gespiegeld om het midden van het vakwerk), elke rol (bovenrand, onderrand, diagonalen, stijlen, poten) of alle staven. Een groep krijgt het lichtste profiel dat elke staaf van de groep draagt, en heeft één metaal: gaat een staaf naar het andere metaal, dan gaat zijn groep mee. Minder verschillende profielen maakt de werkplaats eenvoudiger, maar het ontwerp zwaarder.
 
 **Stabiliteitsstap.** Een stijver profiel wordt alleen gekozen als het ook alle sterktetoetsen haalt (staaf, staafeinde, knoopplaat, knoopbout). Maken de wijzigingen het ontwerp slechter, doordat de krachten naar andere staven verschuiven, dan blijft het ontwerp zoals het was.
 

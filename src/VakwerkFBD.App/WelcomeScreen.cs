@@ -16,7 +16,7 @@ public class WelcomeScreen : Grid
     public event Action? OpenFile;
     public event Action<string>? OpenRecent;
     public event Action<string?>? SimulationLab;
-    /// <summary>Learn part: "lesson", "practice", "test" or "tour".</summary>
+    /// <summary>Learn part: "lesson", "practice", "test", "tour" or "faq".</summary>
     public event Action<string>? Learn;
     public event Action? Close;
 
@@ -85,6 +85,7 @@ public class WelcomeScreen : Grid
         leer.Children.Add(Tegel(Stijl.IRekenen, "Practice", "A new small truss each time with a question, hints and the worked solution.", () => Learn?.Invoke("practice")));
         leer.Children.Add(Tegel(Stijl.IRapport, "Practice test", "Ten questions, no hints, then your score, a grade and the worked solutions.", () => Learn?.Invoke("test")));
         leer.Children.Add(Tegel(Stijl.IPlay, "Tour", "From an idea to a built truss in ten steps, on the KUBO template.", () => Learn?.Invoke("tour")));
+        leer.Children.Add(Tegel(Stijl.IInfo, "Questions", "Frequently asked questions with a search box: getting started, calculation, F6, joints, making it.", () => Learn?.Invoke("faq")));
         inhoud.Children.Add(leer);
 
         inhoud.Children.Add(Kop("Build from a project template  (SEM1, with the requirements of the project booklet)"));
