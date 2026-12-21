@@ -207,6 +207,10 @@ public static class Optimizer
         /// <summary>The bolted model (2D, no gusset plates): every member end hangs on the one bolt of its node, so the member must
         /// also carry its force in bearing on one bolt (the same check as the node bolts in CheckReport / NodeBoltCheck).</summary>
         public ConnectionSettings? NodeBolt;
+        /// <summary>With gusset plates: the plate material, so the plate at each member end is checked as in DesignCheck
+        /// (bearing, Whitmore yield, net section, tear-out, buckling of the free strip); a wider member gives a wider plate strip.</summary>
+        public Materiaal? Plate;
+        public Truss T = null!;
 
         public void Voeg(Member m, double nEd)
         {
@@ -221,6 +225,11 @@ public static class Optimizer
             bool trek = nt > 1e-12, druk = nc < -1e-12;
             if (trek && !Optimizer.Fits(c, nt, L, A1, maxUtil, sheets)) return false;
             if (druk && !Optimizer.Fits(c, nc, L, A1, maxUtil, sheets)) return false;
+            if (Plate is not null && c.Profile.Project)
+            {
+                if (trek && GussetCheck.ForMember(T, m, c.Profile, Plate, A1.Connections, 1) is { } gt && nt > maxUtil * gt.Capacity) return false;
+                if (druk && GussetCheck.ForMember(T, m, c.Profile, Plate, A1.Connections, -1) is { } gc && -nc > maxUtil * gc.Capacity) return false;
+            }
             if (NodeBolt is not null && (trek || druk) && c.Profile.Vorm is "hoek" or "strip"
                 && Math.Max(nt, -nc) > maxUtil * Connections.EndCapacity(c.Profile, c.Material, NodeBolt).Bearing) return false;
             return trek || druk || Optimizer.Fits(c, 0, L, A1, maxUtil, sheets);
@@ -229,8 +238,9 @@ public static class Optimizer
 
     static Krachten DesignForces(Truss t, Materiaal fallback, AnalysisSettings a)
     {
-        var k = new Krachten { A1 = a.Clone() };
+        var k = new Krachten { A1 = a.Clone(), T = t };
         k.A1.SafetyFactor = 1.0;
+        if (a.CheckConnections && a.Connections.GussetPlates) k.Plate = GussetCheck.PlateMaterial(t, fallback);
         if (t.Dim == 2 && !a.Connections.GussetPlates && a.CheckConnections)
         {
             k.NodeBolt = a.Connections.Clone();
@@ -535,11 +545,21 @@ public static class Optimizer
         if (o.RespectSheets && !res.FitsSheets) res.Warn("The design does not fit on the available sheets (all cut pieces).");
         if (res.NoSolution.Count > 0)
             res.Warn($"{res.NoSolution.Count} member(s) have no profile that is strong enough: " + string.Join(", ", res.NoSolution.Select(m => labels[m])));
+        if (res.NoSolution.Count > 0 && DesignForces(work, fallback, a) is { Plate: { } plaat } kp)
+        {
+            // which of them only fail on the gusset plate: a bigger profile does not help there
+            kp.Plate = null;
+            var zwak = res.NoSolution.Where(m => cands.Any(c => kp.Fits(c, m, work.Length(m), o.MaxUtil, o.Sheets))).Select(m => labels[m]).ToList();
+            if (zwak.Count > 0)
+                res.Warn($"{string.Join(", ", zwak)}: the gusset plate ({GussetCheck.Thickness(a.Connections, plaat):0.#} mm {plaat.Naam}) is too weak at these member ends. " +
+                         "Use a thicker plate, more bolts per member end, or a layout with smaller forces in these members.");
+        }
         if (res.NoSolution.Count > 0 && DesignForces(work, fallback, a) is { NodeBolt: { } nb } kn)
         {
             // which of them only fail on the bolt (bearing on the one node bolt, or on the bolts of the member end): those need
             // gusset plates, a bigger bolt or smaller forces, not a bigger profile
             kn.NodeBolt = null;
+            kn.Plate = null;
             kn.A1 = kn.A1.Clone();
             kn.A1.CheckConnections = false;
             var bout = res.NoSolution.Where(m => cands.Any(c => kn.Fits(c, m, work.Length(m), o.MaxUtil, o.Sheets))).Select(m => labels[m]).ToList();
@@ -562,6 +582,7 @@ public static class Optimizer
         var work = r.Model.Clone();
         var st = StabilityCheck.Run(work, fallback, a, joints);
         if (st.Ok) return (r, st, 0);
+        var st0 = st;
         var cands = Candidates(o, r.SteelThickness, r.AluThickness);
         if (cands.Count == 0) cands = Candidates(o);
         var aa = a.For(work);
@@ -585,12 +606,13 @@ public static class Optimizer
             }
             if (!st.Stable && st.Buckling.FirstGlobal is null && st.Buckling.Modes.FirstOrDefault()?.Main is Member mm) zwak.Add(mm);
             int nu = 0;
+            var N = DesignForces(work, fallback, aa);              // the stiffer profile must still pass every strength check
             foreach (var m in zwak)
             {
                 if (!work.Profiles.TryGetValue(m, out var naam) || DesignCheck.ProfileOf(work, m) is not Profiel p) continue;
                 bool alu = DesignCheck.MaterialOf(p, fallback).IsAlu;
                 var c = cands.FirstOrDefault(c => c.Material.IsAlu == alu && c.Profile.Imin >= 1.25 * p.Imin && c.Profile.A >= p.A - 1e-9
-                                                  && Manufacture.FaceOk(c.Profile, aa.Connections));
+                                                  && Manufacture.FaceOk(c.Profile, aa.Connections) && N.Fits(c, m, work.Length(m), o.MaxUtil, o.Sheets));
                 if (c is null || c.Profile.Naam == naam) continue;
                 work.Profiles[m] = c.Profile.Naam;
                 nu++;
@@ -598,6 +620,12 @@ public static class Optimizer
             if (nu == 0) break;
             changes += nu;
             st = StabilityCheck.Run(work, fallback, a, joints);
+        }
+        // the changes made it worse (the forces moved to other members): keep the design as it was
+        if (!st.Ok && changes > 0 && st0.Stable && (!st.Stable || st.MaxUtil >= st0.MaxUtil))
+        {
+            r.Log.Add($"Stability: stiffer profiles did not help (max {st.MaxUtil * 100:0} % against {st0.MaxUtil * 100:0} %); the design is kept as it was.");
+            return (r, st0, 0);
         }
         var labels = Naming.MemberLabels(work);
         var res = new OptimizerResult
