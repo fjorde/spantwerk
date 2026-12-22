@@ -45,7 +45,7 @@ public sealed class LoadCasesWindow : Window
     readonly TextBlock _samenvatting = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6), FontWeight = FontWeights.SemiBold };
 
     static readonly string[] Soorten = { "Permanent", "Crop", "Snow", "Wind", "Maintenance", "User", "Seismic" };
-    static readonly string[] Verdelingen = { "Only nodal loads", "Top chord, vertical (per m horizontal)", "Top chord, perpendicular (+ pressure, − suction)", "Bottom chord, vertical (per m horizontal)", "Moving point load on the bottom chord (q in kN)", "Moving point load on the top chord (q in kN)" };
+    static readonly string[] Verdelingen = { "Only nodal loads", "Top chord, vertical (per m horiz.)", "Top chord, perpendicular (− = suction)", "Bottom chord, vertical (per m horiz.)", "Moving load, bottom chord (q in kN)", "Moving load, top chord (q in kN)" };
 
     public LoadCasesWindow(Window owner, Truss t, Materiaal mat, AnalysisSettings a, SheetSettings sheets, Action<LoadSet?> opslaan, Action<DesignResult, string> toon)
     {
@@ -82,11 +82,11 @@ public sealed class LoadCasesWindow : Window
             MinHeight = 120, MaxHeight = 260, RowHeaderWidth = 0, GridLinesVisibility = DataGridGridLinesVisibility.Horizontal, HorizontalGridLinesBrush = Stijl.Rand,
             BorderBrush = Stijl.Rand, Background = Stijl.Paneel,
         };
-        dg.Columns.Add(new DataGridTextColumn { Header = Lang.T("Name"), Binding = new Binding("Naam"), Width = new DataGridLength(1.1, DataGridLengthUnitType.Star) });
-        dg.Columns.Add(Keuze(Lang.T("Kind"), "Soort", Soorten, 0.9));
-        dg.Columns.Add(Keuze(Lang.T("Applied to"), "Verdeling", Verdelingen, 2.0));
+        dg.Columns.Add(new DataGridTextColumn { Header = Lang.T("Name"), Binding = new Binding("Naam"), Width = new DataGridLength(1.0, DataGridLengthUnitType.Star) });
+        dg.Columns.Add(Keuze(Lang.T("Kind"), "Soort", Soorten, 0.8));
+        dg.Columns.Add(Keuze(Lang.T("Applied to"), "Verdeling", Verdelingen, 2.3));
         dg.Columns.Add(new DataGridTextColumn { Header = "q [kN/m]", Binding = new Binding("Q") { ConverterCulture = CultureInfo.InvariantCulture }, Width = new DataGridLength(0.7, DataGridLengthUnitType.Star) });
-        dg.Columns.Add(new DataGridTextColumn { Header = Lang.T("Nodal loads [kN]"), Binding = new Binding("Knopen"), Width = new DataGridLength(1.3, DataGridLengthUnitType.Star) });
+        dg.Columns.Add(new DataGridTextColumn { Header = Lang.T("Nodal loads [kN]"), Binding = new Binding("Knopen"), Width = new DataGridLength(1.9, DataGridLengthUnitType.Star) });
         links.Children.Add(dg);
         links.Children.Add(Stijl.Zacht(Lang.T(t.Dim == 3
             ? "Nodal loads: node: x; y; z in kN, with a slash between nodes, for example T3: 0; 0; -0.5 / T4: 0; 0; -0.5. One number is a load straight down: T3: 0.5."
@@ -114,6 +114,8 @@ public sealed class LoadCasesWindow : Window
             _rijen.Add(new CaseRow { Naam = Lang.T("wind pressure"), Soort = (int)LoadKind.Wind, Verdeling = (int)Distribution.TopNormal, Q = 0.1 });
             _rijen.Add(new CaseRow { Naam = Lang.T("wind suction"), Soort = (int)LoadKind.Wind, Verdeling = (int)Distribution.TopNormal, Q = -0.1 });
         }, groot: false);
+        voorbeeld.HorizontalAlignment = HorizontalAlignment.Left;
+        if (voorbeeld.Content is Panel { Children: [_, TextBlock vt] }) vt.MaxWidth = 400;       // on one line
         links.Children.Add(voorbeeld);
 
         links.Children.Add(Stijl.Sectie(Lang.T("Partial factors (EN 1990, eq. 6.10)")));
@@ -128,6 +130,9 @@ public sealed class LoadCasesWindow : Window
             (_gG.Text, _gGf.Text, _gQ.Text) = (G(p.G), G(p.GFav), G(p.Q));
         };
         links.Children.Add(_factoren);
+        // other factors than the preset: the list no longer names it
+        foreach (var tb in new[] { _gG, _gGf, _gQ })
+            tb.TextChanged += (_, _) => _factoren.SelectedIndex = Array.FindIndex(LoadSet.FactorPresets, p => (G(p.G), G(p.GFav), G(p.Q)) == (_gG.Text.Trim().Replace(',', '.'), _gGf.Text.Trim().Replace(',', '.'), _gQ.Text.Trim().Replace(',', '.')));
         links.Children.Add(Rij("γG " + Lang.T("permanent, unfavourable"), _gG));
         links.Children.Add(Rij("γG " + Lang.T("permanent, favourable"), _gGf));
         links.Children.Add(Rij("γQ " + Lang.T("variable"), _gQ));
@@ -148,13 +153,13 @@ public sealed class LoadCasesWindow : Window
         DockPanel.SetDock(_samenvatting, Dock.Top);
         rechts.Children.Add(_samenvatting);
         var cv = new GridView();
-        foreach (var (kop, veld, w) in new[] { (Lang.T("Combination"), "Naam", 330.0), (Lang.T("Type"), "Soort", 44.0), (Lang.T("Util."), "Benutting", 56.0), (Lang.T("Member"), "Staaf", 60.0), (Lang.T("Defl."), "Doorbuiging", 66.0) })
+        foreach (var (kop, veld, w) in new[] { (Lang.T("Combination"), "Naam", 268.0), (Lang.T("Type"), "Soort", 44.0), (Lang.T("Util."), "Benutting", 54.0), (Lang.T("Member"), "Staaf", 54.0), (Lang.T("Defl."), "Doorbuiging", 64.0) })
             cv.Columns.Add(new GridViewColumn { Header = kop, DisplayMemberBinding = new Binding(veld), Width = w });
-        cv.Columns.Add(new GridViewColumn { Header = Lang.T("Verdict"), Width = 60, CellTemplate = Kleurcel("Oordeel") });
+        cv.Columns.Add(new GridViewColumn { Header = Lang.T("Verdict"), Width = 150, CellTemplate = Kleurcel("Oordeel") });
         _combos.View = cv;
         _combos.SelectionChanged += (_, _) => { if (_combos.SelectedItem is ComboRow r) _toon(r.Resultaat, r.Naam); };
         var sv = new GridView();
-        foreach (var (kop, veld, w) in new[] { (Lang.T("Member"), "Staaf", 60.0), (Lang.T("Util."), "Benutting", 56.0), (Lang.T("Governing combination"), "Combinatie", 300.0), (Lang.T("Check"), "Maatgevend", 140.0), ("N+ [kN]", "Trek", 64.0), ("N− [kN]", "Druk", 64.0) })
+        foreach (var (kop, veld, w) in new[] { (Lang.T("Member"), "Staaf", 54.0), (Lang.T("Util."), "Benutting", 54.0), (Lang.T("Governing combination"), "Combinatie", 240.0), (Lang.T("Check"), "Maatgevend", 190.0), ("N+ [kN]", "Trek", 56.0), ("N− [kN]", "Druk", 56.0) })
             sv.Columns.Add(new GridViewColumn { Header = kop, DisplayMemberBinding = new Binding(veld), Width = w });
         _staven.View = sv;
         var resultaat = new Grid();
@@ -171,7 +176,7 @@ public sealed class LoadCasesWindow : Window
         rechts.Children.Add(resultaat);
 
         var grid = new Grid { Margin = new Thickness(8) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(640) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(680) });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.Children.Add(new Border
         {
@@ -294,16 +299,19 @@ public sealed class LoadCasesWindow : Window
         {
             bool ok = c.Uls ? EnvelopeResult.Carried(d) : d.MaxDeflectionMm <= _as.MaxDeflectionMm;
             double df = c.Booklet ? d.LoadPointDeflectionMm : d.MaxDeflectionMm;
-            rijen.Add(new ComboRow(c.Name, c.Uls ? "ULS" : "SLS", c.Uls ? $"{d.MaxUtil * 100:0} %" : "", c.Uls ? d.Critical?.Label ?? "" : d.MaxDeflectionNode ?? "",
-                                   $"{df:0.0} mm", ok ? "✔" : "✖", ok ? Stijl.Goed : Stijl.Fout, c, d));
+            // a cross below 100 %: say what it is, otherwise it looks like a mistake
+            string reden = ok || !c.Uls || d.MaxUtil > 1 ? "" : d.Members.FirstOrDefault(m => !m.SlenderOk) is { } sl ? $" {Lang.T("too slender")} ({sl.Label})"
+                : d.Members.FirstOrDefault(m => m.Check?.Toegestaan == false) is { } nt ? $" {Lang.T("profile not allowed")} ({nt.Label})" : "";
+            rijen.Add(new ComboRow(Lang.T(c.Name), c.Uls ? "ULS" : "SLS", c.Uls ? $"{d.MaxUtil * 100:0} %" : "", c.Uls ? d.Critical?.Label ?? "" : d.MaxDeflectionNode ?? "",
+                                   $"{df:0.0} mm", ok ? "✔" : "✖" + reden, ok ? Stijl.Goed : Stijl.Fout, c, d));
         }
         _combos.ItemsSource = rijen;
-        _staven.ItemsSource = env.Members.Values.OrderByDescending(m => m.Util).Select(m => new StaafRow(m.Label, $"{m.Util * 100:0} %", m.Combination, Tr.Governing(m.Governing),
+        _staven.ItemsSource = env.Members.Values.OrderByDescending(m => m.Util).Select(m => new StaafRow(m.Label, $"{m.Util * 100:0} %", Lang.T(m.Combination), Tr.Governing(m.Governing),
             $"{m.NTension:0.000}", $"{m.NCompression:0.000}", m.Util <= 1 ? Stijl.Goed : Stijl.Fout)).ToList();
         var k = env.Critical;
         _samenvatting.Text = (env.Ok ? "✔ " + Lang.T("Every combination is carried") : "✖ " + Lang.T("Not every combination is carried")) +
                              $"  ·  {env.PerCombination.Count} " + Lang.T("combinations") +
-                             (k is null ? "" : $"  ·  " + Lang.T("highest utilisation") + $" {k.Util * 100:0} % ({k.Label}, {k.Combination})") +
+                             (k is null ? "" : $"  ·  " + Lang.T("highest utilisation") + $" {k.Util * 100:0} % ({k.Label}, {Lang.T(k.Combination)})") +
                              $"  ·  " + Lang.T("deflection") + $" {env.MaxDeflectionMm:0.0} mm (" + Lang.T("limit") + $" {env.DeflectionLimitMm:0} mm)";
         var niet = env.Unbuildable.ToList();
         if (niet.Count > 0)

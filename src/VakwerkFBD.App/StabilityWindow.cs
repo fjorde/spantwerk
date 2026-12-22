@@ -192,14 +192,14 @@ public sealed class StabilityWindow : Window
             m.Ok ? m.Util > 0.85 ? Brushes.DarkOrange : Stijl.Goed : Stijl.Fout)).ToList();
         var c = r.Critical;
         _samenvatting.Text = (r.Ok ? "✔ " + Lang.T("Stable, and every member carries the second-order forces") : "✖ " + Lang.T("Not stable enough or a member is overloaded")) +
-            (combinatie == "" ? "" : "\n" + Lang.T("Combination") + ": " + combinatie) +
+            (combinatie == "" ? "" : "\n" + Lang.T("Combination") + ": " + Lang.T(combinatie)) +
             $"\nαcr = {r.AlphaCr:0.00}" + (double.IsPositiveInfinity(r.AlphaCrGlobal) ? "" : $"  ·  αcr,global = {r.AlphaCrGlobal:0.00}") +
             (c is null ? "" : "\n" + Lang.T("highest utilisation") + $" {c.Util * 100:0} % ({c.Label})");
         _samenvatting.Foreground = r.Ok ? Stijl.Goed : Stijl.Fout;
         var so = r.SecondOrder;
         _details.Text = Lang.T(r.Classification) +
             "\n" + (combinatie == "" ? Lang.T("Design load = (load × dynamic factor + self-weight) × safety factor") + $" {r.LoadFactor:0.##}." : Lang.T("The factors of the combination are in the loads.")) +
-            (so is null ? "\n" + Lang.T("Second order") + ": " + (r.SecondOrderError ?? "-")
+            (so is null ? "\n" + Lang.T("Second order") + ": " + Lang.T(r.SecondOrderError ?? "-")
                         : "\n" + Lang.T("Imperfection") + ": " + so.ImperfectionText + "." +
                           "\n" + Lang.T("Second order") + $": {so.Iterations} " + Lang.T("iterations") + (so.Converged ? "" : " (" + Lang.T("not converged") + ")") +
                           $", " + Lang.T("displacements × ") + $"{so.Amplification:0.00}.") +

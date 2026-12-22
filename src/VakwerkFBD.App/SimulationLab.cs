@@ -164,7 +164,7 @@ public class SimulationLab : Window
     readonly TextBlock _aantal = new() { Foreground = Stijl.TekstZacht, FontSize = 11.5, Margin = new Thickness(0, 0, 0, 4), TextWrapping = TextWrapping.Wrap };
     readonly Border _genKaart = new() { Visibility = Visibility.Collapsed };
     readonly ProgressBar _bar = new() { Height = 10, Minimum = 0, Maximum = 1, Margin = new Thickness(0, 6, 0, 6) };
-    readonly TextBlock _genTitel = new() { FontWeight = FontWeights.SemiBold, FontSize = 14 };
+    readonly TextBlock _genTitel = new() { FontWeight = FontWeights.SemiBold, FontSize = 14, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _genTekst = new() { Foreground = Stijl.TekstZacht, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _genBeste = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
     readonly Canvas _grafiek = new() { Height = 110, ClipToBounds = true, Background = Kleuren.B("#f7f9fc"), Margin = new Thickness(0, 6, 0, 0) };
@@ -674,7 +674,8 @@ public class SimulationLab : Window
         var g = new Grid { Margin = new Thickness(0, 2, 0, 2) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(104) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.Children.Add(new TextBlock { Text = label, Foreground = Stijl.TekstZacht, VerticalAlignment = VerticalAlignment.Center });
+        g.Children.Add(new TextBlock { Text = label, Foreground = Stijl.TekstZacht, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 6, 0) });
+        c.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(c, 1);
         g.Children.Add(c);
         return g;
