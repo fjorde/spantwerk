@@ -270,7 +270,7 @@ public class SimulationLab : Window
             else
             {
                 var r = p.Latest.Result;
-                if (r.Design is null || r.NoSolution.Count > 0 || !r.Design.StrengthOk) teZwak++;
+                if (r.Design is null || r.NoSolution.Count > 0 || !r.Design.StrengthOk || !r.SkewOk) teZwak++;
                 else if (!r.MetalsOk) metalen++;
                 else if (r.SheetsRequired && !r.FitsSheets) nietOpPlaten++;
                 else teSlap++;

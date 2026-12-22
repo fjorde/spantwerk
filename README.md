@@ -23,6 +23,7 @@ rekenen in gecompileerde code. Projectbestanden (.vwp) zijn uitwisselbaar met de
 | **Testdag** (bezwijklast als bandbreedte over 200 gebouwde exemplaren, doorbuiging met boutspeling, eisen), **handberekening** per staaf met **Ritter-controle**, **eigenfrequenties**; testresultaat en eigen trekproeven invoeren en vergelijken met de voorspelling | |
 | **Rekenverslag** (webpagina met tekening, reacties, krachten, profielen, toetsoverzicht, handberekening, Ritter, eigenfrequenties, stabiliteit, eisen; afdrukken als PDF) en **stuklijst** (CSV) | |
 | **Lastgevallen** (Berekenen > Load cases): sneeuw, wind, gewas, onderhoud, blijvend; ook een **rijdende puntlast** over de onder- of bovenrand (slechtste stand) en **aardbeving** als vervangende horizontale kracht; combinaties volgens EN 1990 | getest |
+| **Scheve last**: de testlast hangt een stukje naast zijn plek of trekt scheef (standaard 10 mm en 2°, instelbaar); een eigen groep in het toetsoverzicht en F6 houdt er rekening mee | getest |
 | **Opleggingen en ankerbouten** in het toetsoverzicht: reacties, opwaartse kracht, afschuiving en trek in de ankers | getest |
 | **Kostenraming** (Rapport > Kosten): materiaal, knippen, zetten, gaten, bouten en montage met je eigen prijzen | getest |
 | **Montagehandleiding en meetplan** (Rapport > Assembly guide): onderdelen, bouten klaarleggen, montagevolgorde, knoopkaarten met de laagvolgorde op de bout, controlematen en laststappen met de verwachte doorzakking | |

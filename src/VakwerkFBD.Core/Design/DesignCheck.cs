@@ -30,6 +30,11 @@ public class AnalysisSettings
     /// the Monte Carlo (RobustSettings.JointEccentricity, 0 to 2 mm) shows that small sheet profiles lose a lot of buckling
     /// capacity this way, and 1 mm lifts its P5 to the required load. 0 = none, as the Python version. Not an EN rule.</summary>
     public double JointEccentricityMm { get; set; } = 1.0;
+    /// <summary>The test load hangs this far [mm] beside its drawn place (SkewLoad); 0 = off. Checked and designed for next to the
+    /// centred load; the failure load and the deflection stay those of the centred load.</summary>
+    public double SkewMm { get; set; }
+    /// <summary>The test load pulls this many degrees off the vertical (SkewLoad); 0 = off.</summary>
+    public double SkewDegrees { get; set; }
     /// <summary>Check bolts (shear, bearing) at the member ends.</summary>
     public bool CheckConnections { get; set; } = true;
     public ConnectionSettings Connections { get; set; } = new();

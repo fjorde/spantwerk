@@ -37,7 +37,7 @@ public partial class MainWindow : Window
     readonly List<string> _undo = new();
     readonly List<string> _redo = new();
     Materiaal _mat = Materialen.Get(Materialen.StaalProject);
-    readonly AnalysisSettings _as = new();
+    readonly AnalysisSettings _as = new() { SkewMm = 10, SkewDegrees = 2 };
     readonly OptimizerSettings _os = new();
 
     readonly TrussCanvas2D _canvas = new();
@@ -820,7 +820,8 @@ public partial class MainWindow : Window
             ("Buckling length factor β", _as.BetaPerMember is { Count: > 0 } ? Lang.T("from the stability analysis (per member)") : _as.Beta.ToString("0.##", ci), null),
             ("Deflection limit", $"{_as.MaxDeflectionMm:0} mm", null),
             ("Bolts per member end", F("{0} × M{1} ({3}), end distance {2:0} mm", c.BoltsPerEnd, _as.Connections.BoltDiameter, _as.Connections.EndDistance, BoutKlasse(_as.Connections.BoltFub)), null),
-            ("Joint allowance", _as.JointEccentricityMm > 0 ? $"{_as.JointEccentricityMm:0.#} mm" : Lang.T("off"), null))));
+            ("Joint allowance", _as.JointEccentricityMm > 0 ? $"{_as.JointEccentricityMm:0.#} mm" : Lang.T("off"), null),
+            ("Skewed load", _as.SkewMm > 0 || _as.SkewDegrees > 0 ? $"{_as.SkewMm:0.#} mm, {_as.SkewDegrees:0.#}°" : Lang.T("off"), null))));
 
         _info.Children.Add(Kaart("Model limits (be aware)", Lijst(new[]
         {

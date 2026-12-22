@@ -32,6 +32,8 @@ public partial class MainWindow
             new Veld("beta", "Buckling length factor β (1.0 = pinned ends)", InvoerVenster.Tekst(_as.Beta)),
             new Veld("dz", "Deflection limit at the load [mm]", InvoerVenster.Tekst(_as.MaxDeflectionMm)),
             new Veld("ej", "Joint allowance e_j: force off the member axis [mm] (0 = off)", InvoerVenster.Tekst(_as.JointEccentricityMm)),
+            new Veld("sm", "Load hangs beside its place [mm] (0 = off)", InvoerVenster.Tekst(_as.SkewMm)),
+            new Veld("sg", "Load pulls off the vertical [°] (0 = off)", InvoerVenster.Tekst(_as.SkewDegrees)),
             new Veld("cc", "Check bolts (shear and bearing)", _as.CheckConnections ? "yes" : "no", Veld.JaNee),
             new Veld("bd", "Bolt size", $"M{c.BoltDiameter}", new[] { "M3", "M4", "M5", "M6", "M8" }),
             new Veld("bk", "Bolt class", BoutKlasse(c.BoltFub), new[] { "8.8", "10.9" }),
@@ -54,6 +56,8 @@ public partial class MainWindow
             _as.Beta = Math.Max(0.3, InvoerVenster.Getal(r["beta"]));
             _as.MaxDeflectionMm = InvoerVenster.Getal(r["dz"]);
             _as.JointEccentricityMm = Math.Max(0, InvoerVenster.Getal(r["ej"]));
+            _as.SkewMm = Math.Clamp(InvoerVenster.Getal(r["sm"]), 0, 500);
+            _as.SkewDegrees = Math.Clamp(InvoerVenster.Getal(r["sg"]), 0, 45);
             _as.CheckConnections = r["cc"] == "yes";
             c.BoltDiameter = int.Parse(r["bd"][1..], CultureInfo.InvariantCulture);
             c.BoltFub = r["bk"] == "8.8" ? 800 : 1000;

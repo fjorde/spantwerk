@@ -686,6 +686,17 @@ F_dichtbij = F/2 + F·e/s ,   F_ver = F/2 − F·e/s      (s = afstand tussen de
 
 Boven e = s/2 komt het verre vlak los. De generator kan ontwerpen voor een gekozen e.
 
+### 15.1 Scheve last in de toets en F6
+
+Bestand: `Design/SkewLoad.cs`. In de test ligt de buis of de karabiner nooit precies op zijn plek en trekt het touw nooit precies recht omlaag. Naast de rechte last toetst Spantwerk daarom elke staaf, knoopbout en ankerbout ook met de last in een scheve stand, steeds in beide richtingen:
+
+- **Verschoven over e** langs het vakwerk: het aandeel van twee lastknopen naast elkaar verandert met F·e/s. In 3D ook tussen de twee vlakken. De last kan niet buiten de twee knopen hangen, dus de verschuiving stopt als alles op één knoop rust. Bij één lastknoop (het zadel van KUBO in 2D, de karabiner) heeft een verschuiving geen effect.
+- **Scheef getrokken over φ:** een horizontale kracht F·tan φ, in x en in 3D ook in y.
+
+De standen worden niet bij elkaar opgeteld; de slechtste telt. F6 kiest profielen die elke stand dragen. De app begint met e = 10 mm en φ = 2° (Belasting en veiligheid; 0 = uit). Dat zijn projectkeuzes, geen regel uit de Eurocode. De bezwijklast, de doorbuiging, de lastcombinaties en de stabiliteitsanalyse gaan nog uit van de rechte last.
+
+Een voorbeeld: een KUBO in 3D, geoptimaliseerd voor alleen de rechte last, had bij 2° een staaf op 123 % terwijl die recht 65 % was. Opnieuw geoptimaliseerd met de scheve last werd dat 97 %, zonder extra gewicht.
+
 ---
 
 ## 16. Robuustheid: Monte Carlo-simulatie

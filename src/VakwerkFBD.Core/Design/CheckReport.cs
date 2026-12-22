@@ -44,6 +44,8 @@ public sealed class CheckReportResult
 /// <item><see cref="SpliceGroup"/>: splices of members longer than one strip;</item>
 /// <item><see cref="Gusset"/>: every check of <see cref="GussetCheck"/> at each member end with a gusset plate (gusset plates on);</item>
 /// <item><see cref="NodeBolt"/>: without gusset plates, in 2D: the one bolt per node of the bolted model (NodeBoltCheck);</item>
+/// <item><see cref="Skew"/>: members, node bolts and anchors that are used more when the load hangs beside its place or pulls askew
+/// (SkewLoad; only when set in the analysis settings), each at its worst load position;</item>
 /// <item><see cref="Deflection"/>: the deflection with bolt slip (bolt centred in its hole) against the limit (BoltSlip);</item>
 /// <item><see cref="StabilityGroup"/>: αcr of the whole truss under the design load and the second-order member check with the sway
 /// imperfection (StabilityCheck, semi-rigid joints unless asked otherwise, at most StabilityMaxMembers members). A design can pass every member check and still sway.</item>
@@ -54,9 +56,9 @@ public sealed class CheckReportResult
 public static class CheckReport
 {
     public const string Member = "Member", MemberEnd = "Member end", SpliceGroup = "Splice", Gusset = "Gusset plate",
-                        NodeBolt = "Node bolt", Support = "Support", Deflection = "Deflection", StabilityGroup = "Stability", Workshop = "Workshop";
+                        NodeBolt = "Node bolt", Support = "Support", Skew = "Skewed load", Deflection = "Deflection", StabilityGroup = "Stability", Workshop = "Workshop";
 
-    public static readonly string[] Groups = { Member, MemberEnd, SpliceGroup, Gusset, NodeBolt, Support, Deflection, StabilityGroup, Workshop };
+    public static readonly string[] Groups = { Member, MemberEnd, SpliceGroup, Gusset, NodeBolt, Support, Skew, Deflection, StabilityGroup, Workshop };
 
     /// <summary>Above this many members the stability check is left out of the overview; the stability window runs it on its own.
     /// KUBO 3D (144 members) takes about 1.5 s since the subspace solver (it was about 2 minutes).</summary>
@@ -152,6 +154,16 @@ public static class CheckReport
                                       su.Util, 1.0, "", "EN 1993-1-8 table 3.4: Fv/Fv,Rd + Ft/(1.4 Ft,Rd)") { Notes = su.Notes });
             }
             if (supports.Any(x => x.Lifts)) notes.Add("Supports: " + string.Join(", ", supports.Where(x => x.Lifts).Select(x => x.Node)) + " pull down (uplift): bolt these feet to the base plate.");
+        }
+
+        // the load beside its place or pulling askew: only the items that get worse than under the centred load
+        if (SkewLoad.Active(t, a))
+        {
+            var scheef = SkewLoad.Run(t, fallback, a, sheets).Where(x => x.Util > x.CentredUtil + 0.005).ToList();
+            string regel = FormattableString.Invariant($"project setting: load {a.SkewMm:0.#} mm beside its place, pulling {a.SkewDegrees:0.#}° askew");
+            foreach (var x in scheef)
+                rows.Add(new CheckRow(Skew, x.Item, FormattableString.Invariant($"load {x.Position} (centred {x.CentredUtil * 100:0} %)"), x.Util, 1.0, "", regel));
+            if (scheef.Count == 0) notes.Add("Skewed load: no member or bolt is used more than under the centred load.");
         }
 
         // deflection with bolt slip

@@ -150,6 +150,16 @@ public static class Lang
     // ------------------------------------------------------------------ patterns (texts with numbers / names)
     static readonly (Regex, string)[] Patronen =
     {
+        (new(@"^load (\S+ mm) to the right \(centred (\d+) %\)$"), "last $1 naar rechts (recht: $2 %)"),
+        (new(@"^load (\S+ mm) to the left \(centred (\d+) %\)$"), "last $1 naar links (recht: $2 %)"),
+        (new(@"^load (\S+ mm) to the back plane \(centred (\d+) %\)$"), "last $1 naar het achterste vlak (recht: $2 %)"),
+        (new(@"^load (\S+ mm) to the front plane \(centred (\d+) %\)$"), "last $1 naar het voorste vlak (recht: $2 %)"),
+        (new(@"^load pulls (\S+)° to the right \(centred (\d+) %\)$"), "last trekt $1° naar rechts (recht: $2 %)"),
+        (new(@"^load pulls (\S+)° to the left \(centred (\d+) %\)$"), "last trekt $1° naar links (recht: $2 %)"),
+        (new(@"^load pulls (\S+)° to the back \(centred (\d+) %\)$"), "last trekt $1° naar achteren (recht: $2 %)"),
+        (new(@"^load pulls (\S+)° to the front \(centred (\d+) %\)$"), "last trekt $1° naar voren (recht: $2 %)"),
+        (new(@"^With the load beside its place or pulling askew a member is used (\S+) %\.$"), "Met de last naast zijn plek of scheef trekkend is een staaf voor $1 % benut."),
+        (new(@"^project setting: load (\S+) mm beside its place, pulling (\S+)° askew$"), "projectkeuze: last $1 mm naast zijn plek, $2° scheef"),
         (new(@"^Cheapest so far: (.+)$"), "Goedkoopste tot nu toe: $1"),
         (new(@"^Cheapest generated design: (.+)$"), "Goedkoopste gegenereerde ontwerp: $1"),
         (new(@"^Member groups \((\w+)\): (\d+) group\(s\) with one profile each\.$"), "Staafgroepen ($1): $2 groep(en) met elk één profiel."),
@@ -1175,5 +1185,9 @@ public static class Lang
         ["Moving point load on the top chord (q in kN)"] = "Rijdende puntlast op de bovenrand (q in kN)",
         ["A moving load (trolley) is a point load q [kN] put on every chord node in turn; the check keeps the worst position. Seismic: q is the horizontal acceleration a/g; it pushes sideways on the permanent weight, the self-weight and 0.8 × the crop, in both directions (accidental combination G + AEd + ψ2·Q)."] = "Een rijdende last (trolley) is een puntlast q [kN] die om de beurt op elke randknoop staat; de toets houdt de slechtste stand. Aardbeving: q is de horizontale versnelling a/g; die duwt zijwaarts op het blijvende gewicht, het eigen gewicht en 0,8 × het gewas, in beide richtingen (buitengewone combinatie G + AEd + ψ2·Q).",
         ["Cheapest (cost estimate, prices under Report > Cost)"] = "Goedkoopste (kostenraming, prijzen onder Rapport > Kosten)",
+        ["Skewed load"] = "Scheve last",
+        ["Load hangs beside its place [mm] (0 = off)"] = "Last hangt naast zijn plek [mm] (0 = uit)",
+        ["Load pulls off the vertical [°] (0 = off)"] = "Last trekt scheef [°] (0 = uit)",
+        ["Skewed load: no member or bolt is used more than under the centred load."] = "Scheve last: geen staaf of bout wordt zwaarder belast dan onder de rechte last.",
     };
 }

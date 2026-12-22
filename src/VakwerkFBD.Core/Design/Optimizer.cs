@@ -116,7 +116,10 @@ public class OptimizerResult
     /// <summary>All load combinations (only when the model has load cases): strength per combination and deflection.</summary>
     public EnvelopeResult? Envelope { get; set; }
     public bool CombinationsOk => Envelope?.Ok ?? true;
-    public bool Valid => Design is not null && NoSolution.Count == 0 && Design.StrengthOk && (!SheetsRequired || FitsSheets) && MetalsOk && CombinationsOk;
+    /// <summary>Highest member use with the load beside its place or pulling askew (<see cref="SkewLoad"/>); null when switched off.</summary>
+    public double? SkewUtil { get; set; }
+    public bool SkewOk => !(SkewUtil > 1.0 + 1e-6);
+    public bool Valid => Design is not null && NoSolution.Count == 0 && Design.StrengthOk && SkewOk && (!SheetsRequired || FitsSheets) && MetalsOk && CombinationsOk;
     public int Iterations { get; set; }
     public int Candidates { get; set; }
 }
@@ -252,7 +255,16 @@ public static class Optimizer
             k.NodeBolt = a.Connections.Clone();
             k.NodeBolt.BoltsPerEnd = 1;
         }
-        foreach (var kv in Forces(t, fallback, a)) k.Voeg(kv.Key, kv.Value * a.SafetyFactor);
+        var midden = Forces(t, fallback, a);
+        foreach (var kv in midden) k.Voeg(kv.Key, kv.Value * a.SafetyFactor);
+        // the load beside its place or pulling askew: one solve per pair of opposite positions (superposition, SkewLoad.Positions)
+        var standen = SkewLoad.Positions(t, a);
+        for (int i = 0; i < standen.Count; i += 2)
+            foreach (var kv in Forces(standen[i].Model, fallback, a))
+            {
+                k.Voeg(kv.Key, kv.Value * a.SafetyFactor);
+                k.Voeg(kv.Key, (2 * midden[kv.Key] - kv.Value) * a.SafetyFactor);
+            }
         if (LoadSet.Of(t) is { HasCases: true } set)
             foreach (var c in set.Combinations(t, a.SafetyFactor, fallback, a).Where(c => c.Uls && !c.Booklet))
                 foreach (var kv in Forces(LoadSet.Loaded(t, c), fallback, LoadSet.SettingsFor(a, c))) k.Voeg(kv.Key, kv.Value);
@@ -610,6 +622,8 @@ public static class Optimizer
             res.Log.Add($"Member groups ({o.Groups}): {work.Members.Select(m => groep[m]).Distinct().Count()} group(s) with one profile each.");
         res.LogMoves();
         res.Design = DesignCheck.Run(work, fallback, a, labels, o.Sheets);
+        res.SkewUtil = SkewLoad.MaxUtil(work, fallback, a, o.Sheets, labels);
+        if (!res.SkewOk) res.Warn($"With the load beside its place or pulling askew a member is used {res.SkewUtil * 100:0} %.");
         if (LoadSet.Of(work) is { HasCases: true } set)
         {
             res.Envelope = LoadCombinations.Run(work, fallback, a, set, labels, o.Sheets);
@@ -719,6 +733,7 @@ public static class Optimizer
         res.Warnings.AddRange(r.Warnings);
         res.Moves.AddRange(r.Moves);
         res.Design = DesignCheck.Run(work, fallback, aa, labels, o.Sheets);
+        res.SkewUtil = SkewLoad.MaxUtil(work, fallback, aa, o.Sheets, labels);
         if (LoadSet.Of(work) is { HasCases: true } set) res.Envelope = LoadCombinations.Run(work, fallback, aa, set, labels, o.Sheets);
         res.Nesting = Nesting.Nest(Nesting.Pieces(work, fallback, labels, o.Sheets, aa.Connections), o.Sheets);
         res.Log.Add(st.Ok ? $"Stability: {changes} profile change(s) to pass bending and stability ({joints} joints, αcr {st.AlphaCr:0.0})."
