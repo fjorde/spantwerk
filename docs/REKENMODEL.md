@@ -188,7 +188,9 @@ Verdeelde belastingen worden naar de knopen gebracht, de helft van elk staafdeel
 - **Wind:** loodrecht op de bovenrand, per meter staaflengte.
 - **Gewas:** verticaal aan de onderrand.
 
-Per staaf onthoudt Spantwerk de maatgevende combinatie (de omhullende). Voor een kasklasse kunnen de factoren worden aangepast aan EN 13031-1.
+Per staaf onthoudt Spantwerk de maatgevende combinatie (de omhullende). Een geval kan ook losse knooplasten hebben.
+
+**Kassen.** EN 13031-1:2019 geeft, voor zover na te gaan, geen eigen partiële factoren meer, maar verwijst naar EN 1990 met de nationale bijlage en een factor K_FI per gevolgklasse. De voorinstelling "Kas, Nederland (CC1)" is γG = 1,2 en 0,9 en γQ = 1,35. De normtekst zelf is niet geraadpleegd; controleer de waarden in de nationale bijlage voor een echt gebouw. Een kortere herhalingstijd dan 50 jaar verlaagt de sneeuw (EN 1991-1-3 bijlage D, V = 0,8) en de wind (c_prob² uit EN 1991-1-4 vgl. 4.2, K = 0,2 en n = 0,5): bij 15 jaar 0,75 en 0,86.
 
 **Rijdende last (invloedsomhullende).** Een rijdende puntlast Q [kN] (trolley, buisrailkar, iemand die het dak reinigt) op de onder- of bovenrand wordt om de beurt op elke randknoop gezet. Elke stand is een eigen geval van dezelfde soort, dus een alternatief: de omhullende over alle combinaties is dan per staaf de slechtste stand, de invloedsomhullende. Tussen de knopen staat de last niet; voor een scharnierend vakwerk geeft een last op een knoop de grootste staafkracht.
 
@@ -533,11 +535,15 @@ Toets per staaf (EN 1993-1-1 6.2.1(7) en 6.3.3, vereenvoudigd; dezelfde vorm in 
 ```
 N·SF / N_Rd  +  k · My·SF / My,Rd  +  k · Mz·SF / Mz,Rd  ≤ 1
 N_Rd  = draagvermogen inclusief knik (paragraaf 5)
-M_Rd  = W_el · fy / γM1   (elastisch, voor elke klasse)
+M_Rd  = χ_LT · W_el · fy / γM1   (elastisch, voor elke klasse; χ_LT alleen om de sterke as)
 k     = 1 / (1 − N·SF / N_cr)  bij druk  (C_m = 1, veilige kant)
 ```
 
 De boutgroep krijgt het eindmoment als extra kracht op de buitenste bout: M · r / Σr².
+
+**Kip (χ_LT).** Een open profiel dat om zijn sterke as buigt, kan tussen de knopen zijwaarts wegdraaien. Het kritieke moment is M_cr = π/L · √(E·I_z · G·I_t), zonder de welvingsstijfheid, dus aan de veilige kant. Staal: EN 1993-1-1 6.3.2.2 met kromme d (α = 0,76), geen reductie tot λ = 0,4. Aluminium: EN 1999-1-1 6.3.2.2 met α = 0,2 en λ0 = 0,4. Gesloten profielen: χ_LT = 1. Voor een hoekprofiel is dit een benadering, omdat de hoofdassen gedraaid liggen.
+
+**Lastgevallen in het raamwerk.** Je kunt de testlast, één combinatie of de slechtste van alle combinaties laten rekenen. Sneeuw, wind en gewas werken dan als lijnlast langs de randstaven en buigen de rand tussen de knopen; in het vakwerkmodel zitten ze op de knopen. Het venster Stabiliteit heeft dezelfde keuze, met de lasten op de knopen.
 
 ---
 
@@ -832,13 +838,15 @@ Gevolgen:
 
 **Met knoopplaten.** De optimalisator toetst bij elke kandidaat ook de knoopplaat aan beide staafeinden, net als `DesignCheck`: stuik, Whitmore-vloeien, netto doorsnede, uitscheuren en knik van de vrije plaatstrook (paragraaf 7). Een breder profiel geeft een bredere plaatstrook. Eerder koos F6 profielen waarbij de plaat in Toetsen afkeurde: Mammoet met knoopplaten kwam tot 1,9 keer te zwaar belaste platen, en de generator vond geen enkel geldig ontwerp. Nu vindt de generator 34 geldige Mammoet-ontwerpen; het eerste haalt na de stabiliteitsstap alle toetsen, met P5 85 kg. Faalt een staaf alleen op de plaat, dan zegt F6 dat: dikkere plaat, meer bouten of een andere vorm.
 
-**Kostenraming.** Rapport > Kosten telt de massa per metaal (staal DC01, aluminium 1050A), de sneden, zettingen, gaten en uitsparingen uit de werktekeningen en de bouten uit de montagehandleiding, en vermenigvuldigt ze met prijzen die je zelf invult (standaard: staal € 3/kg, aluminium € 8/kg, snede € 0,30, zetting € 0,40, gat € 0,15, uitsparing € 0,30, boutset € 0,25, montage € 0,20 per bout). Het is een ruwe raming om ontwerpen te vergelijken, geen offerte. F6 kiest de profielen op massa. In het simulatielab kun je de gevonden ontwerpen ook op kosten rangschikken ("Goedkoopste"): elk ontwerp is dan nog steeds op massa geoptimaliseerd, alleen de volgorde volgt de kosten.
+**Kostenraming.** Rapport > Kosten telt de massa per metaal (staal DC01, aluminium 1050A), de sneden, zettingen, gaten en uitsparingen uit de werktekeningen en de bouten uit de montagehandleiding, en vermenigvuldigt ze met prijzen die je zelf invult (standaard: staal € 3/kg, aluminium € 8/kg, snede € 0,30, zetting € 0,40, gat € 0,15, uitsparing € 0,30, boutset € 0,25, montage € 0,20 per bout). Het is een ruwe raming om ontwerpen te vergelijken, geen offerte. F6 kiest de profielen op massa, of als je dat instelt op kosten (materiaal, snede, zettingen en gaten per staaf). Let op: vlakke strips hoeven niet gezet te worden, dus op kosten kiest F6 vaak dikke strips. Bij een KUBO in 2D ging het van € 98,10 en 2,66 kg naar € 96,59 en 4,67 kg: nauwelijks goedkoper en veel zwaarder. In het simulatielab kun je de gevonden ontwerpen ook op kosten rangschikken ("Goedkoopste"): elk ontwerp is dan nog steeds op massa geoptimaliseerd, alleen de volgorde volgt de kosten.
 
 **Dubbel schoorvak.** De generator biedt bij KUBO op de bouten vanaf de normale zoektocht ook wanden met kruisverbanden: elk wandvak krijgt beide diagonalen (een X) en een koppelbalk sluit elk kruis af. De stijlen knikken dan over één vak en de wand is stijver op afschuiving, maar het ontwerp is zwaarder (KUBO: lichtste ongeveer 2,25 kg tegen 1,73 kg met de zigzagwand). Het kan alleen waar beide wanden minstens 100 mm breed zijn. Bij losse torens (zonder bouten) zijn kruisvakken er ook, met bij twee vakken de koppelbalk op 40, 50 of 60 % van de hoogte.
 
 **Staafgroepen.** In F6 kun je kiezen wie hetzelfde profiel krijgt: elke staaf een eigen (standaard), spiegelbeelden (gespiegeld om het midden van het vakwerk), elke rol (bovenrand, onderrand, diagonalen, stijlen, poten) of alle staven. Een groep krijgt het lichtste profiel dat elke staaf van de groep draagt, en heeft één metaal: gaat een staaf naar het andere metaal, dan gaat zijn groep mee. Minder verschillende profielen maakt de werkplaats eenvoudiger, maar het ontwerp zwaarder.
 
-**Stabiliteitsstap.** Een stijver profiel wordt alleen gekozen als het ook alle sterktetoetsen haalt (staaf, staafeinde, knoopplaat, knoopbout). Maken de wijzigingen het ontwerp slechter, doordat de krachten naar andere staven verschuiven, dan blijft het ontwerp zoals het was.
+**Eén onderdeel optimaliseren.** F6 kan alleen de gekozen staven of één rol aanpakken. De andere staven houden hun profiel en dus ook hun plaatdikte. F6 meldt welke daarvan nog niet sterk genoeg zijn.
+
+**Stabiliteitsstap.** F6 toetst daarna het hele spant. Voldoet het niet, dan krijgen de zwakke staven een stijver profiel (een staafgroep blijft bij elkaar). Daarna zoekt F6 per verstijfde groep het lichtste profiel waarmee de toets nog slaagt, met hoogstens 12 stabiliteitsberekeningen. Bij een KUBO in 3D scheelde dat tot 117 g. Een stijver profiel wordt alleen gekozen als het ook alle sterktetoetsen haalt (staaf, staafeinde, knoopplaat, knoopbout). Maken de wijzigingen het ontwerp slechter, doordat de krachten naar andere staven verschuiven, dan blijft het ontwerp zoals het was.
 
 **Generator.** Maakt veel indelingen van de geometrie (patronen, aantallen vakken, torens), optimaliseert ze allemaal parallel en rangschikt ze op massa. Een ontwerp is geldig als:
 
@@ -865,6 +873,7 @@ In 2D was het oude ontwerp sterk genoeg maar gevoelig voor zijdelings uitwijken.
 - **Knoopmarge van 1 mm** en de slankheidsgrenzen 180/250 zijn projectkeuzes.
 - **Verbindingsstijfheid** (tabel 6.11) is een schatting voor dunne plaat.
 - **Monte Carlo:** de spreidingen zijn aangenomen. Een trekproef en gemeten maten maken de voorspelling beter.
+- **Wringing in de stabiliteit van het hele spant.** Welving en knikvormen waarin het spant zelf torderend uitknikt door welving zitten niet in de staafelementen. Wringknik, buig-wringknik en kip zitten per staaf in de toets.
 - **Lokale knik van de plaatdelen** van projectprofielen zit in de vaste A_eff van de bibliotheek, niet in een berekening per wanddeel.
 - **Niet gemodelleerd:**
   - de knoopplaat tussen twee staven;

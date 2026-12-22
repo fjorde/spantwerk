@@ -20,7 +20,7 @@ predicted failure load / own weight. Built from the project booklet's sheet mate
 
 **Technology.** C# / .NET 8, WPF built in code (no XAML), HelixToolkit.Wpf for 3D, xUnit tests (112, including reference
 tests against the original Python version). Self-contained single-file exe (~72 MB) that is also its own installer
-(`Spantwerk_Setup_4.3.0.exe`: per-user install, Start menu, `.vwp` association, uninstall entry). English and Dutch UI
+(`Spantwerk_Setup_4.4.0.exe`: per-user install, Start menu, `.vwp` association, uninstall entry). English and Dutch UI
 (`Lang.cs` translates at runtime).
 
 **Solution layout.**
@@ -87,8 +87,9 @@ snow, **earthquake** and crop; new modules in development). Neither web page lis
 wind (pressure/suction, at right angles to the roof), crop, maintenance, permanent and own loads as line loads on the top or
 bottom chord; EN 1990 eq. 6.10 combinations (γG 1.35/1.0, γQ 1.5, ψ0 per kind, all editable); envelope per member; the
 optimizer designs for every combination; SLS deflection. Earthquake — DONE: kind Seismic, q = a/g on G + self-weight +
-ψ2·Q, accidental combination G ± AEd + Σψ2·Q in ±x (and ±y in 3D). Still to do: load cases in the Simulation lab's generator,
-nodal-load editing per case, and EN 13031-1 class presets.
+ψ2·Q, accidental combination G ± AEd + Σψ2·Q in ±x (and ±y in 3D). Also DONE (4.4): load cases in the Simulation lab
+(`DesignGenerator.Run(loadCases:)`), nodal loads per case (`LoadCase.ParseNodal`), factor presets (`LoadSet.FactorPresets`; EN
+13031-1:2019 refers to EN 1990 + national annex, the text of the standard itself was not consulted) and return periods.
 - Load cases: self-weight, permanent installations, test load (the booklet case), crop load (also a 2nd, raised crop
   layer hanging from the truss), snow (with reduction factor Ct for heated greenhouses), wind (pressure and suction,
   per direction), maintenance trolley / roof cleaner (moving point loads), user loads.
@@ -111,8 +112,9 @@ nodal-load editing per case, and EN 13031-1 class presets.
   App: `FrameWindow` (joint choice, moment diagram, N+M table, "show in drawing") and a report chapter. 8 tests in
   `FrameTests.cs` (pinned = truss 2D/3D, PL/4 and PL³/48EI, qL²/8 and 5qL⁴/384EI, semi-rigid kink, portal Hh/2, k_b).
   Example: optimized KUBO 2D, semi-rigid: LG3 91 % → 97 % (compression + bending), largest moment 1.3 Nm.
-  **To do:** load cases as member loads in frame mode (now lumped to the nodes), frame analysis inside the load-case
-  envelope and optionally inside the optimizer, bolt hole slip (initial play) as a non-linear spring, W_el of L/U
+  **DONE (4.4):** load cases as line loads in the frame analysis with an envelope (`FrameCheck.RunCombinations`,
+  `LoadSet.LineLoads`) and lateral-torsional buckling per member (`FrameCheck.ChiLT`).
+  **To do:** frame analysis inside the optimizer, bolt hole slip (initial play) as a non-linear spring, W_el of L/U
   sections about their principal axes, joint eccentricity moments (member axes not meeting in one point).
 
 **4.3 Stability: second-order analysis and buckling lengths from the model.**
@@ -136,9 +138,10 @@ nodal-load editing per case, and EN 13031-1 class presets.
   π²EI/L², sway portal kh·tan kh = 6EI_b h/(L EI_c), amplification 1/(1−P/Pcr), hinged truss β = 1 and rigid > hinged).
   Examples: KUBO 2D semi-rigid αcr = 5.97 (member LG3), αcr,global = 34.5, 2nd order LG2 104 %, 203 unknowns 94 ms;
   KUBO 3D 807 unknowns 8 s (Debug), β model for the legs 0.69-0.72.
-  **To do:** sparse/banded Cholesky + Lanczos/subspace iteration for the lowest modes only (3D speed), torsional and
-  lateral-torsional buckling modes (warping), optimizer with model buckling lengths (now only Solve uses them),
-  load-case envelope per combination, EN 1999 imperfection values for aluminium, NL texts for the classification.
+  **DONE since:** subspace iteration for the lowest modes (REKENMODEL chapter 13), all combinations
+  (`StabilityCheck.RunCombinations`).
+  **To do:** warping modes of the whole truss (a 7th degree of freedom; torsional, flexural-torsional and lateral-torsional
+  buckling are checked per member), optimizer with model buckling lengths (now only Solve uses them), EN 1999 imperfection values for aluminium, NL texts for the classification.
   (Note: the imperfection is now only the global sway h/200; no member bow, the χ check covers member buckling.)
 - **Simulation lab (4.2):** "Bending reserve" (optimizer `MaxUtil` 1.0 / 0.90 / 0.85 / 0.80) and "Then check bending
   and stability of the best designs" (top 25 in 2D / 10 in 3D through `StabilityCheck.Run` with semi-rigid joints,
@@ -156,7 +159,8 @@ nodal-load editing per case, and EN 13031-1 class presets.
   profile of the same metal with I_min ≥ 1.25× and no smaller area; repeat (max 8 rounds, stops after 2 rounds without
   5 % improvement). The lab's stability round uses it ("+x g", "strengthened for stability"), passing designs first by
   mass. KUBO 3D quick: 8/10 of the lightest pass after +20-75 g (4.1-4.2 kg). Test `Stabilize_strengthens_...`.
-  **To do:** stability inside the optimizer loop (now a second pass), faster 3D buckling (see 4.3 to-do).
+  **DONE (4.4):** part of F6 (`Optimizer.Stabilize(trimRuns:)`, `RunStable`): stiffen, then trim back to the lightest profiles that
+  still pass; member groups stay together. Stability is checked for the test load; the load cases are checked in the window.
 - **Buckling and deflection made visible (4.2):** `MemberEval.BucklingGoverns` / `Buckles`; Members & profiles tab cards
   Buckling / Deflection at load / Strength (other); in the 2D drawing a dashed red half-sine (buckled shape) beside
   every member that buckles, with a legend line. `Core/Design/DeflectionBreakdown.cs` + `DeflectionWindow`
@@ -216,13 +220,14 @@ the coupling beam position as a parameter, and compare mass and deflection with 
 **4.5 Cost optimisation.** Prices per kg (steel, aluminium), labour per cut, bend, hole and bolt, and bolt set price.
 Rank designs by cost, by mass, by booklet score or by a weighted mix (CASTA: "technically and financially optimal").
 **— PARTLY DONE:** `CostEstimate` and Report > Cost (own prices, kept in the settings). The Simulation lab can also rank by cost ("Cheapest").
-Deliberately left:
-choosing each profile on cost (every design is still optimized on mass, then ranked).
+**DONE (4.4):** F6 can
+choose the profiles on cost (`OptimizerSettings.Costs`). The generator still optimizes on mass and only ranks on cost: choosing on cost
+saves little and can nearly double the mass.
 
 **4.6 Member groups and "optimise per component".** Groups (edge truss / middle truss / legs / bracing; or "all equal")
 that share one profile; optimise one group while the rest does not yet pass (CASTA F5).
-**— DONE:** F6 "Same profile for": each member, mirror images, each role, all members (`MemberGroups`). Left: optimise
-one group only.
+**— DONE:** F6 "Same profile for": each member, mirror images, each role, all members (`MemberGroups`), and
+(4.4) one component only (`OptimizerSettings.OnlyMembers`).
 
 **4.7 Joint and support checks.** Per node: bolt group (shear, bearing, block tearing), member end distances, and at the
 base plates: reactions, uplift and the M10 anchor bolts. Show each check in the report.
@@ -239,8 +244,8 @@ every check, the load derivation explained step by step, and the input — expor
 
 **4.10 Help and updates:** context help per input field, an in-app "check for updates" (version file on a URL the user
 configures), and a FAQ page.
-**— DONE:** update check (earlier) and Learn > Questions (17 questions, English and Dutch, with search). Left: context
-help per input field (the tooltips cover most of it).
+**— DONE:** update check (earlier) and Learn > Questions (17 questions, English and Dutch, with search). Context help per
+input field: `Hulp.cs` (question mark beside the field, 4.4).
 
 **Out of scope for now** (CASTA has them, but they do not serve a truss project): greenhouse glass panes, energy
 indicators (U-value, ventilation openings), and the Extranet forum. Note them as possible later modules.

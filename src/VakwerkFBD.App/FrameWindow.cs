@@ -22,6 +22,7 @@ public sealed class FrameWindow : Window
     readonly SheetSettings _sheets;
     readonly Action<FrameDesignResult> _toon;
     readonly ComboBox _type = new() { Width = 300, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly ComboBox _combi = new() { Width = 360, HorizontalAlignment = HorizontalAlignment.Left };
     readonly TextBlock _samenvatting = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 4) };
     readonly TextBlock _veer = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray, Margin = new Thickness(0, 4, 0, 4) };
     readonly ListView _lijst = new() { BorderThickness = new Thickness(0) };
@@ -60,8 +61,20 @@ public sealed class FrameWindow : Window
             : string.Format(CultureInfo.InvariantCulture, Lang.T("{0} bolts per member end, pitch {1:0} mm: rotational stiffness k = k_b·Σr² = {2:0.00} kNm/rad (k_b = 16·d²·f_ub/d_M16 = {3:0} N/mm per bolt, EN 1993-1-8 table 6.11)."),
                             nb, Manufacture.Pitch(c), FrameCheck.EndSpring(c), FrameCheck.BoltStiffness(c));
         links.Children.Add(_veer);
+        if (LoadSet.Of(t) is { HasCases: true } set)
+        {
+            links.Children.Add(Stijl.Sectie(Lang.T("Loads")));
+            _gevallen = set;
+            _combi.Items.Add(Lang.T("Loads of the model (test load)"));
+            _combi.Items.Add(Lang.T("Worst of all combinations"));
+            foreach (var k in set.Combinations(t, a.SafetyFactor, mat, a).Where(k => k.Uls && !k.Booklet)) _combi.Items.Add(k.Name);
+            _combi.SelectedIndex = t.Loads.Count > 0 ? 0 : 1;
+            _combi.SelectionChanged += (_, _) => Bereken();
+            links.Children.Add(_combi);
+            links.Children.Add(Stijl.Zacht(Lang.T("In a combination snow, wind and crop act along the chord members, so they bend the chords between the nodes as well.")));
+        }
         links.Children.Add(Stijl.Sectie(Lang.T("Check")));
-        links.Children.Add(Stijl.Zacht(Lang.T("N·SF/N_Rd + k·My·SF/My,Rd + k·Mz·SF/Mz,Rd ≤ 1 (EN 1993-1-1 6.3.3 / EN 1999-1-1 6.3.3, simplified): N_Rd with buckling, M_Rd = W_el·fy, k = 1/(1 − N·SF/Ncr) in compression. Bolts: the end moment loads the outer bolt with M·r/Σr², together with N/n.")));
+        links.Children.Add(Stijl.Zacht(Lang.T("N·SF/N_Rd + k·My·SF/My,Rd + k·Mz·SF/Mz,Rd ≤ 1 (EN 1993-1-1 6.3.3 / EN 1999-1-1 6.3.3, simplified): N_Rd with buckling, M_Rd = χ_LT·W_el·fy, k = 1/(1 − N·SF/Ncr) in compression. Bolts: the end moment loads the outer bolt with M·r/Σr², together with N/n.")));
         links.Children.Add(Stijl.Zacht(Lang.T("Limits: linear elastic, no second-order effects yet (4.3), bolt hole clearance not included (makes real joints softer), Iy is the strong axis in the plane of the truss.")));
         links.Children.Add(_samenvatting);
         var knoppen = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
@@ -103,6 +116,8 @@ public sealed class FrameWindow : Window
     }
 
     FrameDesignResult? _laatste;
+    LoadSet? _gevallen;
+    bool _bezig, _opnieuw;
 
     static DataTemplate Kleurcel(string veld)
     {
@@ -113,10 +128,16 @@ public sealed class FrameWindow : Window
         return new DataTemplate { VisualTree = f };
     }
 
+    static Rij RijVan(FrameMemberEval m, string c) =>
+        new(m.Label, $"{m.N:0.000}", $"{m.MyMax * 1000:0.00}", $"{m.MzMax * 1000:0.00}",
+            $"{m.MEnd * 1000:0.00}", P(m.UtilN), P(m.UtilM), m.UtilBolt > 0 ? P(m.UtilBolt) : "-", P(m.Util), Tr.Governing(m.Governing) + c,
+            m.Ok ? m.Util > 0.85 ? Brushes.DarkOrange : Stijl.Goed : Stijl.Fout);
+
     static string P(double u) => $"{u * 100:0} %";
 
-    void Bereken()
+    async void Bereken()
     {
+        if (_bezig) { _opnieuw = true; return; }
         if (_t.Members.Any(m => DesignCheck.ProfileOf(_t, m) is null))
         {
             _samenvatting.Text = Lang.T("Every member needs a profile first (Optimize, F6).");
@@ -125,21 +146,48 @@ public sealed class FrameWindow : Window
         }
         var type = Types[Math.Max(0, _type.SelectedIndex)];
         FrameDesignResult r;
-        try { r = FrameCheck.Run(_t, _mat, _as, type, Naming.MemberLabels(_t), _sheets); }
+        // per member the combination in which it is used most (only for the worst of all combinations)
+        var rijen = new List<(FrameMemberEval m, string combi)>();
+        int keuze = _gevallen is null ? 0 : _combi.SelectedIndex;
+        string naam = keuze > 1 ? (string)_combi.SelectedItem : "";
+        var (model, set) = (_t.Clone(), _gevallen?.Clone());
+        var inst = _as.Clone();
+        _bezig = true;
+        Cursor = System.Windows.Input.Cursors.Wait;
+        try
+        {
+            if (keuze <= 0 || set is null) r = await Task.Run(() => FrameCheck.Run(model, _mat, inst, type, Naming.MemberLabels(model), _sheets));
+            else
+            {
+                var alle = await Task.Run(() => FrameCheck.RunCombinations(model, _mat, inst, type, set, Naming.MemberLabels(model), _sheets));
+                if (keuze > 1) alle = alle.Where(x => x.Combination.Name == naam).ToList();
+                if (alle.Count == 0) return;
+                var ergst = alle.MaxBy(x => x.Result.MaxUtil);
+                r = ergst.Result;
+                naam = ergst.Combination.Name;
+                rijen = alle.SelectMany(x => x.Result.Members.Select(m => (m, x.Combination.Name))).GroupBy(x => x.m.Label).Select(g => g.MaxBy(x => x.m.Util)).ToList();
+            }
+        }
         catch (InvalidOperationException ex)
         {
             _samenvatting.Text = ex.Message;
             _samenvatting.Foreground = Stijl.Fout;
             return;
         }
+        finally
+        {
+            Cursor = null;
+            _bezig = false;
+            if (_opnieuw) { _opnieuw = false; _ = Dispatcher.BeginInvoke(Bereken); }
+        }
+        if (rijen.Count == 0) rijen = r.Members.Select(m => (m, "")).ToList();
         _laatste = r;
         Tag = r;
-        _lijst.ItemsSource = r.Members.OrderByDescending(m => m.Util).Select(m => new Rij(m.Label, $"{m.N:0.000}", $"{m.MyMax * 1000:0.00}", $"{m.MzMax * 1000:0.00}",
-            $"{m.MEnd * 1000:0.00}", P(m.UtilN), P(m.UtilM), m.UtilBolt > 0 ? P(m.UtilBolt) : "-", P(m.Util), Tr.Governing(m.Governing),
-            m.Ok ? m.Util > 0.85 ? Brushes.DarkOrange : Stijl.Goed : Stijl.Fout)).ToList();
+        _lijst.ItemsSource = rijen.OrderByDescending(x => x.m.Util).Select(x => RijVan(x.m, keuze == 1 ? "  ·  " + x.combi : "")).ToList();
         double truss = r.Truss.MaxUtil;
         var k = r.Critical;
         _samenvatting.Text = (r.StrengthOk ? "✔ " + Lang.T("Every member carries N + M") : "✖ " + Lang.T("Not every member carries N + M")) +
+            (naam == "" ? "" : "\n" + Lang.T("Combination") + ": " + naam) +
             (k is null ? "" : "\n" + Lang.T("highest utilisation") + $" {k.Util * 100:0} % ({k.Label}, {Tr.Governing(k.Governing)})") +
             "\n" + Lang.T("truss analysis (hinges)") + $": {truss * 100:0} %" +
             "\n" + Lang.T("largest moment") + $" {r.MaxMomentKNm * 1000:0.00} Nm  ·  " + Lang.T("deflection at the load") + $" {r.LoadPointDeflectionMm:0.0} mm" +

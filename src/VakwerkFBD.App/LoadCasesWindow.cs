@@ -20,6 +20,8 @@ public sealed class LoadCasesWindow : Window
         public int Soort { get; set; } = (int)LoadKind.Snow;
         public int Verdeling { get; set; } = (int)Distribution.TopVertical;
         public double Q { get; set; }
+        /// <summary>Nodal loads as text (LoadCase.NodalText).</summary>
+        public string Knopen { get; set; } = "";
     }
     public sealed record ComboRow(string Naam, string Soort, string Benutting, string Staaf, string Doorbuiging, string Oordeel, Brush Kleur, Combination Combinatie, DesignResult Resultaat);
     public sealed record StaafRow(string Staaf, string Benutting, string Combinatie, string Maatgevend, string Trek, string Druk, Brush Kleur);
@@ -34,6 +36,9 @@ public sealed class LoadCasesWindow : Window
     readonly TextBox _gG = new(), _gGf = new(), _gQ = new(), _pCrop = new(), _pSnow = new(), _pWind = new(), _pMaint = new(), _pUser = new();
     readonly TextBox _opp = new() { Text = "0.5" }, _breedte = new() { Text = "0.25" };
     readonly TextBlock _qUit = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+    readonly Dictionary<LoadKind, double> _psi2;
+    readonly ComboBox _wat = new() { Width = 90 }, _factoren = new() { MinWidth = 240 };
+    readonly TextBox _jaren = new() { Text = "50" };
     readonly CheckBox _actief = new() { Content = Lang.T("Check all combinations (Solve and Optimize)"), Margin = new Thickness(0, 6, 0, 6) };
     readonly ListView _combos = new() { BorderThickness = new Thickness(0) };
     readonly ListView _staven = new() { BorderThickness = new Thickness(0) };
@@ -47,7 +52,7 @@ public sealed class LoadCasesWindow : Window
         Owner = owner;
         _t = t; _mat = mat; _as = a; _sheets = sheets; _opslaan = opslaan; _toon = toon;
         Title = Lang.T("Load cases and combinations");
-        Width = 1250;
+        Width = 1400;
         Height = 820;
         Scherm.Pas(this);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -58,7 +63,8 @@ public sealed class LoadCasesWindow : Window
         Stijl.Toepassen(this);
 
         var set = LoadSet.Of(t) ?? new LoadSet { Active = true };
-        foreach (var c in set.Cases) _rijen.Add(new CaseRow { Naam = c.Name, Soort = (int)c.Kind, Verdeling = (int)c.Distribution, Q = c.Q });
+        foreach (var c in set.Cases) _rijen.Add(new CaseRow { Naam = c.Name, Soort = (int)c.Kind, Verdeling = (int)c.Distribution, Q = c.Q, Knopen = c.NodalText(t.Dim) });
+        _psi2 = set.Psi2;
         _gG.Text = G(set.GammaG); _gGf.Text = G(set.GammaGFavourable); _gQ.Text = G(set.GammaQ);
         double Psi(LoadKind k) => set.Psi0.TryGetValue(k, out var v) ? v : 0.7;
         _pCrop.Text = G(Psi(LoadKind.Crop)); _pSnow.Text = G(Psi(LoadKind.Snow)); _pWind.Text = G(Psi(LoadKind.Wind));
@@ -80,12 +86,23 @@ public sealed class LoadCasesWindow : Window
         dg.Columns.Add(Keuze(Lang.T("Kind"), "Soort", Soorten, 0.9));
         dg.Columns.Add(Keuze(Lang.T("Applied to"), "Verdeling", Verdelingen, 2.0));
         dg.Columns.Add(new DataGridTextColumn { Header = "q [kN/m]", Binding = new Binding("Q") { ConverterCulture = CultureInfo.InvariantCulture }, Width = new DataGridLength(0.7, DataGridLengthUnitType.Star) });
+        dg.Columns.Add(new DataGridTextColumn { Header = Lang.T("Nodal loads [kN]"), Binding = new Binding("Knopen"), Width = new DataGridLength(1.3, DataGridLengthUnitType.Star) });
         links.Children.Add(dg);
+        links.Children.Add(Stijl.Zacht(Lang.T(t.Dim == 3
+            ? "Nodal loads: node: x; y; z in kN, with a slash between nodes, for example T3: 0; 0; -0.5 / T4: 0; 0; -0.5. One number is a load straight down: T3: 0.5."
+            : "Nodal loads: node: x; y in kN, with a slash between nodes, for example T3: 0; -0.5 / T4: 0; -0.5. One number is a load straight down: T3: 0.5.")));
         links.Children.Add(Stijl.Zacht(Lang.T("q is a line load along the chord of this truss: snow s or wind w [kN/m²] × the spacing between trusses [m]; crop kg/m × 0.00981. Cases of the same kind are alternatives (wind from the left or from the right).")));
         links.Children.Add(Stijl.Zacht(Lang.T("A moving load (trolley) is a point load q [kN] put on every chord node in turn; the check keeps the worst position. Seismic: q is the horizontal acceleration a/g; it pushes sideways on the permanent weight, the self-weight and 0.8 × the crop, in both directions (accidental combination G + AEd + ψ2·Q).")));
         var reken = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
         reken.Children.Add(Mini(Lang.T("load [kN/m²]"), _opp));
         reken.Children.Add(Mini(Lang.T("× spacing [m]"), _breedte));
+        foreach (var s in new[] { "snow", "wind", "other" }) _wat.Items.Add(Lang.T(s));
+        _wat.SelectedIndex = 0;
+        _wat.SelectionChanged += (_, _) => RekenQ();
+        _jaren.TextChanged += (_, _) => RekenQ();
+        reken.Children.Add(_wat);
+        reken.Children.Add(new TextBlock { Width = 10 });
+        reken.Children.Add(Mini(Lang.T("return period [years]"), _jaren));
         reken.Children.Add(_qUit);
         _opp.TextChanged += (_, _) => RekenQ();
         _breedte.TextChanged += (_, _) => RekenQ();
@@ -100,6 +117,17 @@ public sealed class LoadCasesWindow : Window
         links.Children.Add(voorbeeld);
 
         links.Children.Add(Stijl.Sectie(Lang.T("Partial factors (EN 1990, eq. 6.10)")));
+        foreach (var p in LoadSet.FactorPresets) _factoren.Items.Add(Lang.T(p.Name));
+        _factoren.HorizontalAlignment = HorizontalAlignment.Left;
+        _factoren.Margin = new Thickness(0, 0, 0, 4);
+        _factoren.SelectedIndex = Array.FindIndex(LoadSet.FactorPresets, p => p.G == set.GammaG && p.GFav == set.GammaGFavourable && p.Q == set.GammaQ);
+        _factoren.SelectionChanged += (_, _) =>
+        {
+            if (_factoren.SelectedIndex < 0) return;
+            var p = LoadSet.FactorPresets[_factoren.SelectedIndex];
+            (_gG.Text, _gGf.Text, _gQ.Text) = (G(p.G), G(p.GFav), G(p.Q));
+        };
+        links.Children.Add(_factoren);
         links.Children.Add(Rij("γG " + Lang.T("permanent, unfavourable"), _gG));
         links.Children.Add(Rij("γG " + Lang.T("permanent, favourable"), _gGf));
         links.Children.Add(Rij("γQ " + Lang.T("variable"), _gQ));
@@ -108,7 +136,7 @@ public sealed class LoadCasesWindow : Window
         links.Children.Add(Rij("ψ0 " + Lang.T("wind"), _pWind));
         links.Children.Add(Rij("ψ0 " + Lang.T("maintenance"), _pMaint));
         links.Children.Add(Rij("ψ0 " + Lang.T("own loads"), _pUser));
-        links.Children.Add(Stijl.Zacht(Lang.T("Defaults of EN 1990 (table A1.1). For a greenhouse, take the factors of EN 13031-1 for its class (A15 / A10).")));
+        links.Children.Add(Stijl.Zacht(Lang.T("ψ0: defaults of EN 1990 (table A1.1). EN 13031-1:2019 has no partial factors of its own: it refers to EN 1990 and the national annex. The greenhouse preset is consequence class CC1 in the Netherlands; check it against the national annex before you use it for a real building.")));
         links.Children.Add(_actief);
         var knoppen = new WrapPanel();
         knoppen.Children.Add(Stijl.Tekstknop(Lang.T("Check all combinations"), Bereken, true, 170));
@@ -143,7 +171,7 @@ public sealed class LoadCasesWindow : Window
         rechts.Children.Add(resultaat);
 
         var grid = new Grid { Margin = new Thickness(8) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(520) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(640) });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.Children.Add(new Border
         {
@@ -160,7 +188,12 @@ public sealed class LoadCasesWindow : Window
 
     void RekenQ()
     {
-        try { _qUit.Text = $"= q {InvoerVenster.Getal(_opp.Text) * InvoerVenster.Getal(_breedte.Text):0.###} kN/m"; }
+        try
+        {
+            double jaar = InvoerVenster.Getal(_jaren.Text);
+            double f = jaar < 2 ? throw new FormatException() : _wat.SelectedIndex switch { 0 => LoadSet.SnowReturn(jaar), 1 => LoadSet.WindReturn(jaar), _ => 1 };
+            _qUit.Text = $"= q {InvoerVenster.Getal(_opp.Text) * InvoerVenster.Getal(_breedte.Text) * f:0.###} kN/m" + (Math.Abs(f - 1) > 1e-6 ? $"  (× {f:0.00})" : "");
+        }
         catch (FormatException) { _qUit.Text = ""; }
     }
 
@@ -207,6 +240,7 @@ public sealed class LoadCasesWindow : Window
             var s = new LoadSet
             {
                 Active = _actief.IsChecked == true,
+                Psi2 = _psi2,
                 GammaG = InvoerVenster.Getal(_gG.Text), GammaGFavourable = InvoerVenster.Getal(_gGf.Text), GammaQ = InvoerVenster.Getal(_gQ.Text),
                 Psi0 = new()
                 {
@@ -218,7 +252,14 @@ public sealed class LoadCasesWindow : Window
             foreach (var r in _rijen)
             {
                 string naam = string.IsNullOrWhiteSpace(r.Naam) ? $"{Lang.T("case")} {i}" : r.Naam.Trim();
-                s.Cases.Add(new LoadCase { Name = naam, Kind = (LoadKind)Math.Clamp(r.Soort, 0, 6), Distribution = (Distribution)Math.Clamp(r.Verdeling, 0, 5), Q = r.Q });
+                Dictionary<string, double[]> knopen;
+                try { knopen = LoadCase.ParseNodal(r.Knopen, _t); }
+                catch (FormatException ex)
+                {
+                    Dlg.Show(this, Lang.T("Cannot read the nodal loads of this load case (unknown node or no number):") + $" {naam}: {ex.Message}", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return (null, false);
+                }
+                s.Cases.Add(new LoadCase { Nodal = knopen, Name = naam, Kind = (LoadKind)Math.Clamp(r.Soort, 0, 6), Distribution = (Distribution)Math.Clamp(r.Verdeling, 0, 5), Q = r.Q });
                 i++;
             }
             if (s.Cases.Select(c => c.Name).Distinct().Count() != s.Cases.Count)

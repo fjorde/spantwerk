@@ -1,8 +1,8 @@
-Spantwerk 4.3.0 - design, analyse and optimize trusses
+Spantwerk 4.4.0 - design, analyse and optimize trusses
 =====================================================
 
 INSTALL
-  Double-click Spantwerk_Setup_4.3.0.exe and click Install. No administrator rights are needed:
+  Double-click Spantwerk_Setup_4.4.0.exe and click Install. No administrator rights are needed:
   Spantwerk is installed for your own account (%LOCALAPPDATA%\Programs\Spantwerk), with a shortcut in
   the Start menu and, if you want, on the desktop. .NET is built in, nothing else needs to be installed.
   Windows 10 or 11, 64-bit.

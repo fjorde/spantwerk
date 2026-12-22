@@ -71,6 +71,21 @@ public static class StabilityCheck
         return StabilitySolver.Buckling(c, o, 12, nsub).AlphaCrGlobal;
     }
 
+    /// <summary>The check for every strength combination of the load cases, worst first
+    /// (an unstable combination on top).</summary>
+    public static List<(Combination Combination, StabilityResult Result)> RunCombinations(Truss t, Materiaal fallback, AnalysisSettings s, JointType joints,
+        LoadSet set, IReadOnlyDictionary<Member, string>? labels = null)
+    {
+        labels ??= Naming.MemberLabels(t);
+        try
+        {
+            return set.Combinations(t, s.SafetyFactor, fallback, s).Where(c => c.Uls).AsParallel().AsOrdered()
+                  .Select(c => (c, r: Run(LoadSet.Loaded(t, c), fallback, LoadSet.SettingsFor(s, c), joints, labels)))
+                  .OrderByDescending(x => x.r.Stable ? x.r.MaxUtil : double.PositiveInfinity).ToList();
+        }
+        catch (AggregateException ex) when (ex.InnerException is InvalidOperationException i) { throw new InvalidOperationException(i.Message, i); }
+    }
+
     public static StabilityResult Run(Truss t, Materiaal fallback, AnalysisSettings s, JointType joints,
                                       IReadOnlyDictionary<Member, string>? labels = null)
     {

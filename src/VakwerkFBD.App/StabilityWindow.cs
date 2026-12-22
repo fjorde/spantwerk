@@ -21,6 +21,8 @@ public sealed class StabilityWindow : Window
     readonly Action<StabilityResult?> _gebruik;
     readonly ComboBox _type = new() { Width = 300, HorizontalAlignment = HorizontalAlignment.Left };
     readonly ComboBox _modus = new() { MinWidth = 300, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 4) };
+    readonly ComboBox _combi = new() { Width = 370, HorizontalAlignment = HorizontalAlignment.Left };
+    LoadSet? _gevallen;
     readonly TextBlock _samenvatting = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 4) };
     readonly TextBlock _details = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray, Margin = new Thickness(0, 4, 0, 4) };
     readonly ListView _lijst = new() { BorderThickness = new Thickness(0) };
@@ -54,6 +56,17 @@ public sealed class StabilityWindow : Window
         links.Children.Add(Stijl.Zacht(Lang.T("Every member is split into 2 to 4 beam parts so it can bow between its nodes. Under the design load (forces × safety factor) Spantwerk finds the load factors λ at which the structure buckles, the buckling length of every compressed member, and the forces with second-order effects.")));
         links.Children.Add(Stijl.Sectie(Lang.T("Joints")));
         links.Children.Add(_type);
+        if (LoadSet.Of(t) is { HasCases: true } set)
+        {
+            links.Children.Add(Stijl.Sectie(Lang.T("Loads")));
+            _gevallen = set;
+            _combi.Items.Add(Lang.T("Loads of the model (test load)"));
+            _combi.Items.Add(Lang.T("Worst of all combinations"));
+            foreach (var k in set.Combinations(t, a.SafetyFactor, mat, a).Where(k => k.Uls && !k.Booklet)) _combi.Items.Add(k.Name);
+            _combi.SelectedIndex = t.Loads.Count > 0 ? 0 : 1;
+            _combi.SelectionChanged += (_, _) => Bereken();
+            links.Children.Add(_combi);
+        }
         links.Children.Add(_samenvatting);
         links.Children.Add(_details);
         links.Children.Add(Stijl.Sectie(Lang.T("Methods")));
@@ -113,7 +126,7 @@ public sealed class StabilityWindow : Window
 
     static string P(double u) => $"{u * 100:0} %";
 
-    bool _bezig;
+    bool _bezig, _opnieuw;
 
     async void Bereken()
     {
@@ -124,14 +137,31 @@ public sealed class StabilityWindow : Window
             return;
         }
         var type = Types[Math.Max(0, _type.SelectedIndex)];
-        if (_bezig) return;
+        if (_bezig) { _opnieuw = true; return; }
         _bezig = true;
         Cursor = System.Windows.Input.Cursors.Wait;
         _samenvatting.Text = Lang.T("Analysing...");
         _samenvatting.Foreground = Brushes.DimGray;
         var model = _t.Clone();
         var instellingen = _as.Clone();
-        try { _r = await Task.Run(() => StabilityCheck.Run(model, _mat, instellingen, type, Naming.MemberLabels(model))); }
+        int keuze = _gevallen is null ? 0 : _combi.SelectedIndex;
+        string combinatie = keuze > 1 ? (string)_combi.SelectedItem : "";
+        var gevallen = _gevallen?.Clone();
+        try
+        {
+            if (keuze <= 0 || gevallen is null) _r = await Task.Run(() => StabilityCheck.Run(model, _mat, instellingen, type, Naming.MemberLabels(model)));
+            else
+            {
+                var (c0, r0) = await Task.Run(() =>
+                {
+                    if (keuze == 1) return StabilityCheck.RunCombinations(model, _mat, instellingen, type, gevallen).First();
+                    var c = gevallen.Combinations(model, instellingen.SafetyFactor, _mat, instellingen).First(c => c.Name == combinatie);
+                    return (c, StabilityCheck.Run(LoadSet.Loaded(model, c), _mat, LoadSet.SettingsFor(instellingen, c), type, Naming.MemberLabels(model)));
+                });
+                _r = r0;
+                combinatie = c0.Name;
+            }
+        }
         catch (InvalidOperationException ex)
         {
             _r = null;
@@ -139,7 +169,12 @@ public sealed class StabilityWindow : Window
             _samenvatting.Foreground = Stijl.Fout;
             return;
         }
-        finally { Cursor = null; _bezig = false; }
+        finally
+        {
+            Cursor = null;
+            _bezig = false;
+            if (_opnieuw) { _opnieuw = false; _ = Dispatcher.BeginInvoke(Bereken); }
+        }
         var r = _r;
         Tag = r;
         var labels = Naming.MemberLabels(_t);
@@ -157,12 +192,13 @@ public sealed class StabilityWindow : Window
             m.Ok ? m.Util > 0.85 ? Brushes.DarkOrange : Stijl.Goed : Stijl.Fout)).ToList();
         var c = r.Critical;
         _samenvatting.Text = (r.Ok ? "✔ " + Lang.T("Stable, and every member carries the second-order forces") : "✖ " + Lang.T("Not stable enough or a member is overloaded")) +
+            (combinatie == "" ? "" : "\n" + Lang.T("Combination") + ": " + combinatie) +
             $"\nαcr = {r.AlphaCr:0.00}" + (double.IsPositiveInfinity(r.AlphaCrGlobal) ? "" : $"  ·  αcr,global = {r.AlphaCrGlobal:0.00}") +
             (c is null ? "" : "\n" + Lang.T("highest utilisation") + $" {c.Util * 100:0} % ({c.Label})");
         _samenvatting.Foreground = r.Ok ? Stijl.Goed : Stijl.Fout;
         var so = r.SecondOrder;
         _details.Text = Lang.T(r.Classification) +
-            "\n" + Lang.T("Design load = (load × dynamic factor + self-weight) × safety factor") + $" {r.LoadFactor:0.##}." +
+            "\n" + (combinatie == "" ? Lang.T("Design load = (load × dynamic factor + self-weight) × safety factor") + $" {r.LoadFactor:0.##}." : Lang.T("The factors of the combination are in the loads.")) +
             (so is null ? "\n" + Lang.T("Second order") + ": " + (r.SecondOrderError ?? "-")
                         : "\n" + Lang.T("Imperfection") + ": " + so.ImperfectionText + "." +
                           "\n" + Lang.T("Second order") + $": {so.Iterations} " + Lang.T("iterations") + (so.Converged ? "" : " (" + Lang.T("not converged") + ")") +

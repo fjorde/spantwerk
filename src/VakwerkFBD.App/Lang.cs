@@ -150,6 +150,9 @@ public static class Lang
     // ------------------------------------------------------------------ patterns (texts with numbers / names)
     static readonly (Regex, string)[] Patronen =
     {
+        (new(@"^(\d+) member\(s\) optimized; the other (\d+) keep their profile\.$"), "$1 staaf/staven geoptimaliseerd; de andere $2 houden hun profiel."),
+        (new(@"^Not optimized and not strong enough yet: (.*)\.$"), "Niet geoptimaliseerd en nog niet sterk genoeg: $1."),
+        (new(@"^Stability needs (\d+) different profiles \(setting: (\d+)\)\.$"), "Voor de stabiliteit zijn $1 verschillende profielen nodig (instelling: $2)."),
         (new(@"^load (\S+ mm) to the right \(centred (\d+) %\)$"), "last $1 naar rechts (recht: $2 %)"),
         (new(@"^load (\S+ mm) to the left \(centred (\d+) %\)$"), "last $1 naar links (recht: $2 %)"),
         (new(@"^load (\S+ mm) to the back plane \(centred (\d+) %\)$"), "last $1 naar het achterste vlak (recht: $2 %)"),
@@ -642,8 +645,8 @@ public static class Lang
             "1 bout per staafeinde: de verbinding kan om de bout draaien, dus semi-star is hetzelfde als scharnierend.",
         ["{0} bolts per member end, pitch {1:0} mm: rotational stiffness k = k_b·Σr² = {2:0.00} kNm/rad (k_b = 16·d²·f_ub/d_M16 = {3:0} N/mm per bolt, EN 1993-1-8 table 6.11)."] =
             "{0} bouten per staafeinde, steek {1:0} mm: rotatiestijfheid k = k_b·Σr² = {2:0.00} kNm/rad (k_b = 16·d²·f_ub/d_M16 = {3:0} N/mm per bout, EN 1993-1-8 tabel 6.11).",
-        ["N·SF/N_Rd + k·My·SF/My,Rd + k·Mz·SF/Mz,Rd ≤ 1 (EN 1993-1-1 6.3.3 / EN 1999-1-1 6.3.3, simplified): N_Rd with buckling, M_Rd = W_el·fy, k = 1/(1 − N·SF/Ncr) in compression. Bolts: the end moment loads the outer bolt with M·r/Σr², together with N/n."] =
-            "N·SF/N_Rd + k·My·SF/My,Rd + k·Mz·SF/Mz,Rd ≤ 1 (EN 1993-1-1 6.3.3 / EN 1999-1-1 6.3.3, vereenvoudigd): N_Rd met knik, M_Rd = W_el·fy, k = 1/(1 − N·SF/Ncr) bij druk. Bouten: het eindmoment belast de buitenste bout met M·r/Σr², samen met N/n.",
+        ["N·SF/N_Rd + k·My·SF/My,Rd + k·Mz·SF/Mz,Rd ≤ 1 (EN 1993-1-1 6.3.3 / EN 1999-1-1 6.3.3, simplified): N_Rd with buckling, M_Rd = χ_LT·W_el·fy, k = 1/(1 − N·SF/Ncr) in compression. Bolts: the end moment loads the outer bolt with M·r/Σr², together with N/n."] =
+            "N·SF/N_Rd + k·My·SF/My,Rd + k·Mz·SF/Mz,Rd ≤ 1 (EN 1993-1-1 6.3.3 / EN 1999-1-1 6.3.3, vereenvoudigd): N_Rd met knik, M_Rd = χ_LT·W_el·fy, k = 1/(1 − N·SF/Ncr) bij druk. Bouten: het eindmoment belast de buitenste bout met M·r/Σr², samen met N/n.",
         ["Limits: linear elastic, no second-order effects yet (4.3), bolt hole clearance not included (makes real joints softer), Iy is the strong axis in the plane of the truss."] =
             "Grenzen: lineair elastisch, nog geen tweede-orde-effecten (4.3), gatspeling niet meegenomen (maakt echte verbindingen slapper), Iy is de sterke as in het vlak van het vakwerk.",
         ["Bending moments (size per member; click a member in the list to highlight it)"] = "Buigende momenten (grootte per staaf; klik een staaf in de lijst om hem te markeren)",
@@ -918,7 +921,7 @@ public static class Lang
         ["snow"] = "sneeuw", ["wind pressure"] = "winddruk", ["wind suction"] = "windzuiging", ["case"] = "geval",
         ["Partial factors (EN 1990, eq. 6.10)"] = "Partiële factoren (EN 1990, vgl. 6.10)", ["permanent, unfavourable"] = "permanent, ongunstig", ["permanent, favourable"] = "permanent, gunstig",
         ["variable"] = "veranderlijk", ["crop"] = "gewas", ["wind"] = "wind", ["maintenance"] = "onderhoud", ["own loads"] = "eigen lasten",
-        ["Defaults of EN 1990 (table A1.1). For a greenhouse, take the factors of EN 13031-1 for its class (A15 / A10)."] = "Standaardwaarden van EN 1990 (tabel A1.1). Neem voor een kas de factoren van EN 13031-1 voor de klasse (A15 / A10).",
+
         ["Check all combinations (Solve and Optimize)"] = "Alle combinaties toetsen (Berekenen en Optimaliseren)", ["Check all combinations"] = "Alle combinaties toetsen",
         ["Combination"] = "Combinatie", ["Type"] = "Type", ["Util."] = "Benut.", ["Defl."] = "Doorb.", ["Governing combination"] = "Maatgevende combinatie", ["Check"] = "Toets",
         ["Combinations (click one to show it in the drawing)"] = "Combinaties (klik er een om hem in de tekening te tonen)", ["Members: governing combination (envelope)"] = "Staven: maatgevende combinatie (omhullende)",
@@ -1190,5 +1193,32 @@ public static class Lang
         ["Load pulls off the vertical [°] (0 = off)"] = "Last trekt scheef [°] (0 = uit)",
         ["Skewed load: no member or bolt is used more than under the centred load."] = "Scheve last: geen staaf of bout wordt zwaarder belast dan onder de rechte last.",
         ["The calculation assumes exact material, thickness, straight strips and perfect joints. Here the design is 'built' many times with realistic random deviations: strength and stiffness per sheet, sheet thickness tolerance, crooked strips, joints where the force enters a little off-centre or the bolts are not tight, nodes a few mm off, and the load a little beside its place or pulling askew (Loads & safety). Each copy gets its own failure load."] = "De berekening gaat uit van precies materiaal, precieze dikte, rechte stroken en perfecte knopen. Hier wordt het ontwerp vaak 'gebouwd' met realistische willekeurige afwijkingen: sterkte en stijfheid per plaat, diktetolerantie, kromme stroken, knopen waar de kracht iets naast het midden aangrijpt of de bouten niet vastzitten, knopen die een paar mm verkeerd zitten, en een last die iets naast zijn plek hangt of scheef trekt (Belasting en veiligheid). Elk exemplaar krijgt zijn eigen bezwijklast.",
+        ["ψ0: defaults of EN 1990 (table A1.1). EN 13031-1:2019 has no partial factors of its own: it refers to EN 1990 and the national annex. The greenhouse preset is consequence class CC1 in the Netherlands; check it against the national annex before you use it for a real building."] = "ψ0: standaardwaarden van EN 1990 (tabel A1.1). EN 13031-1:2019 heeft geen eigen partiële factoren: de norm verwijst naar EN 1990 en de nationale bijlage. De kasinstelling is gevolgklasse CC1 in Nederland; controleer haar in de nationale bijlage voordat je haar voor een echt gebouw gebruikt.",
+        ["EN 1990 (building, CC2)"] = "EN 1990 (gebouw, CC2)",
+        ["Greenhouse, Netherlands (CC1)"] = "Kas, Nederland (CC1)",
+        ["Nodal loads [kN]"] = "Knooplasten [kN]",
+        ["return period [years]"] = "herhalingstijd [jaar]",
+        ["other"] = "anders",
+        ["Nodal loads: node: x; y; z in kN, with a slash between nodes, for example T3: 0; 0; -0.5 / T4: 0; 0; -0.5. One number is a load straight down: T3: 0.5."] = "Knooplasten: knoop: x; y; z in kN, met een schuine streep tussen de knopen, bijvoorbeeld T3: 0; 0; -0,5 / T4: 0; 0; -0,5. Eén getal is een last recht omlaag: T3: 0,5.",
+        ["Nodal loads: node: x; y in kN, with a slash between nodes, for example T3: 0; -0.5 / T4: 0; -0.5. One number is a load straight down: T3: 0.5."] = "Knooplasten: knoop: x; y in kN, met een schuine streep tussen de knopen, bijvoorbeeld T3: 0; -0,5 / T4: 0; -0,5. Eén getal is een last recht omlaag: T3: 0,5.",
+        ["Cannot read the nodal loads of this load case (unknown node or no number):"] = "De knooplasten van dit belastinggeval zijn niet te lezen (onbekende knoop of geen getal):",
+        ["Loads of the model (test load)"] = "Lasten van het model (testlast)",
+        ["Worst of all combinations"] = "Slechtste van alle combinaties",
+        ["In a combination snow, wind and crop act along the chord members, so they bend the chords between the nodes as well."] = "In een combinatie werken sneeuw, wind en gewas langs de randstaven, dus die buigen de randen ook tussen de knopen.",
+        ["The factors of the combination are in the loads."] = "De factoren van de combinatie zitten in de lasten.",
+        ["Load cases..."] = "Belastinggevallen...",
+        ["Snow, wind, crop and other loads that every design must carry besides the test load"] = "Sneeuw, wind, gewas en andere lasten die elk ontwerp naast de testlast moet dragen",
+        ["{0} load case(s): every design is also sized for their combinations (nodal loads only in your own design). This takes longer."] = "{0} belastinggeval(len): elk ontwerp wordt ook op hun combinaties gemaakt (knooplasten alleen in je eigen ontwerp). Dit duurt langer.",
+        ["No load cases: only the test load."] = "Geen belastinggevallen: alleen de testlast.",
+        ["Optimize which members"] = "Welke staven optimaliseren",
+        ["only the {0} selected member(s)"] = "alleen de {0} geselecteerde staaf/staven",
+        ["only:"] = "alleen:",
+        ["lowest mass"] = "laagste gewicht",
+        ["lowest cost"] = "laagste kosten",
+        ["Choose the profiles on"] = "Kies de profielen op",
+        ["Make the whole truss stable automatically"] = "Maak het hele spant automatisch stabiel",
+        ["Estimated cost"] = "Geschatte kosten",
+        ["€ {0:0.00} (profiles chosen on cost; prices under Report > Cost)"] = "€ {0:0.00} (profielen gekozen op kosten; prijzen onder Rapport > Kosten)",
+        ["Loads"] = "Lasten",
     };
 }

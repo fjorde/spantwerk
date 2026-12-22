@@ -73,9 +73,14 @@ public static class FrameCheck
     };
 
     /// <summary>Frame analysis under the applied load (x dynamic factor) with self-weight along the members.</summary>
-    public static FrameResult Analyse(Truss t, Materiaal fallback, AnalysisSettings s, JointType joints)
+    public static FrameResult Analyse(Truss t, Materiaal fallback, AnalysisSettings s, JointType joints, IReadOnlyDictionary<Member, Vec3>? lineLoads = null)
     {
         var c = Loaded(t, fallback, s, joints, 1.0, out var o);
+        if (lineLoads is { Count: > 0 })
+        {
+            o.MemberLoads ??= new Dictionary<Member, Vec3>();
+            foreach (var kv in lineLoads) o.MemberLoads[kv.Key] = (o.MemberLoads.TryGetValue(kv.Key, out var v) ? v : Vec3.Zero) + kv.Value;
+        }
         return FrameSolver.Solve(c, o);
     }
 
@@ -135,7 +140,7 @@ public static class FrameCheck
             double r = -N * sf / Math.Max(chk.Ncr, 1e-12);
             k = r < 0.999 ? 1 / (1 - r) : 1000;
         }
-        double um = k * sf * (my / Math.Max(mRdY, 1e-12) + mz / Math.Max(mRdZ, 1e-12));
+        double um = k * sf * (my / Math.Max(mRdY * ChiLT(p, mat, L), 1e-12) + mz / Math.Max(mRdZ, 1e-12));
         double unm = un + um;
         double ub = 0;
         if (s.CheckConnections && p.Project)
@@ -153,13 +158,44 @@ public static class FrameCheck
         return (un, um, ub, u, gov, chk);
     }
 
+    /// <summary>Lateral-torsional buckling factor χ_LT for bending about the strong axis of a member between its nodes. Elastic critical
+    /// moment of pure bending without the warping stiffness: M_cr = π/L · √(E·I_z · G·I_t), on the safe side for U, angle and strip.
+    /// Steel: EN 1993-1-1 6.3.2.2, curve d (α 0.76), no reduction up to λ 0.4 (6.3.2.3); aluminium: EN 1999-1-1 6.3.2.2, α 0.2, λ0 0.4.
+    /// Closed sections: 1.</summary>
+    public static double ChiLT(Profiel p, Materiaal mat, double L)
+    {
+        if (!p.Open || p.Iy <= p.Iz * 1.0001 || L <= 0) return 1;
+        var s = Section(p, mat);
+        double mcr = Math.PI / L * Math.Sqrt(s.EIz * s.GJ);
+        double mel = p.Iy / Math.Max(p.H / 2, 1e-9) * mat.Fy * 1e-6;
+        double lam = Math.Sqrt(mel / Math.Max(mcr, 1e-12));
+        if (lam <= 0.4) return 1;
+        double alpha = mat.IsAlu ? 0.2 : 0.76, lam0 = mat.IsAlu ? 0.4 : 0.2;
+        double phi = 0.5 * (1 + alpha * (lam - lam0) + lam * lam);
+        return Math.Min(1, 1 / (phi + Math.Sqrt(Math.Max(0, phi * phi - lam * lam))));
+    }
+
+    /// <summary>The frame analysis for every strength combination of the load cases (the booklet test first). Distributed loads act
+    /// along the members, so they bend the chords; the truss check beside it has them at the nodes.</summary>
+    public static List<(Combination Combination, FrameDesignResult Result)> RunCombinations(Truss t, Materiaal fallback, AnalysisSettings s, JointType joints,
+        LoadSet set, IReadOnlyDictionary<Member, string>? labels = null, SheetSettings? sheets = null)
+    {
+        labels ??= Naming.MemberLabels(t);
+        return set.Combinations(t, s.SafetyFactor, fallback, s).Where(c => c.Uls)
+                  .Select(c => (c, Run(LoadSet.Loaded(t, c), fallback, LoadSet.SettingsFor(s, c), joints, labels, sheets,
+                                       c.Booklet ? null : LoadSet.NodalOnly(t, c), c.Booklet ? null : LoadSet.LineLoads(t, c)))).ToList();
+    }
+
+    /// <param name="frameModel">The model for the frame analysis when its loads differ from <paramref name="t"/> (line loads kept apart).</param>
+    /// <param name="lineLoads">Extra line loads on the members [kN/m of member length].</param>
     public static FrameDesignResult Run(Truss t, Materiaal fallback, AnalysisSettings s, JointType joints,
-                                        IReadOnlyDictionary<Member, string>? labels = null, SheetSettings? sheets = null)
+                                        IReadOnlyDictionary<Member, string>? labels = null, SheetSettings? sheets = null,
+                                        Truss? frameModel = null, IReadOnlyDictionary<Member, Vec3>? lineLoads = null)
     {
         s = s.For(t);
         labels ??= Naming.MemberLabels(t);
         var truss = DesignCheck.Run(t, fallback, s, labels, sheets);
-        var fr = Analyse(t, fallback, s, joints);
+        var fr = Analyse(frameModel ?? t, fallback, s, joints, lineLoads);
         var res = new FrameDesignResult { Truss = truss, Frame = fr, Joints = joints };
         double sf = Math.Max(s.SafetyFactor, 1e-9);
         foreach (var m in t.Members)

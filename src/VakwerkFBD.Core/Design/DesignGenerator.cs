@@ -696,11 +696,17 @@ public static class DesignGenerator
     /// <summary>Generate, optimize and rank. Progress is reported after every design; the result is sorted lightest valid first.</summary>
     public static List<GeneratedDesign> Run(Requirements e, Materiaal fallback, AnalysisSettings a, OptimizerSettings o, int level,
                                             CancellationToken ct, IProgress<GeneratorProgress>? progress, bool threeD = false, double torsionMm = 0,
-                                            bool rankByEfficiency = false, LegMode legs = LegMode.All, CostSettings? rankByCost = null)
+                                            bool rankByEfficiency = false, LegMode legs = LegMode.All, CostSettings? rankByCost = null, LoadSet? loadCases = null)
     {
         var layouts = Layouts(e, level, threeD, a.Connections, legs);
         if (torsionMm > 0)                                       // off-centre load: every design is optimized for the twisting moment
             layouts = layouts.Select(l => l with { Model = Torsion.Apply(l.Model, torsionMm) }).ToList();
+        if (loadCases is { HasCases: true })                     // every layout also carries the load cases (nodal loads belong to one model: left out)
+        {
+            var set = loadCases.Clone();
+            foreach (var c in set.Cases) c.Nodal.Clear();
+            foreach (var l in layouts) LoadSet.Store(l.Model, set);
+        }
         var quick = o.Clone();
         quick.Iterations = 4;
         quick.MaxSheetMoves = 0;                  // the design must fit on the booklet sheets (o.RespectSheets); the repair works in at most 6 rounds
