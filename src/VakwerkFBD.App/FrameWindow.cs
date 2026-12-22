@@ -14,7 +14,7 @@ namespace VakwerkFBD.App;
 /// moment diagram and the N + M check per member.</summary>
 public sealed class FrameWindow : Window
 {
-    public sealed record Rij(string Staaf, string N, string My, string Mz, string MEind, string UN, string UM, string UB, string Util, string Maatgevend, Brush Kleur);
+    public sealed record Rij(string Staaf, string N, string My, string Mz, string MEind, string UN, string UM, string UB, string Util, string Maatgevend, string Combinatie, Brush Kleur);
 
     readonly Truss _t;
     readonly Materiaal _mat;
@@ -35,7 +35,7 @@ public sealed class FrameWindow : Window
         Owner = owner;
         _t = t; _mat = mat; _as = a; _sheets = sheets; _toon = toon;
         Title = Lang.T("Frame analysis (bending)");
-        Width = 1300;
+        Width = 1400;
         Height = 840;
         Scherm.Pas(this);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -83,11 +83,12 @@ public sealed class FrameWindow : Window
         links.Children.Add(knoppen);
 
         var gv = new GridView();
-        foreach (var (kop, veld, w) in new[] { (Lang.T("Member"), "Staaf", 60.0), ("N [kN]", "N", 70.0), ("My [Nm]", "My", 70.0), ("Mz [Nm]", "Mz", 70.0),
-                                                 (Lang.T("M end [Nm]"), "MEind", 80.0), ("N", "UN", 52.0), ("M", "UM", 52.0), (Lang.T("Bolts"), "UB", 56.0) })
+        foreach (var (kop, veld, w) in new[] { (Lang.T("Member"), "Staaf", 54.0), ("N [kN]", "N", 62.0), ("My [Nm]", "My", 62.0), ("Mz [Nm]", "Mz", 62.0),
+                                                 (Lang.T("M end [Nm]"), "MEind", 78.0), ("N", "UN", 52.0), ("M", "UM", 52.0), (Lang.T("Bolts"), "UB", 56.0) })
             gv.Columns.Add(new GridViewColumn { Header = kop, DisplayMemberBinding = new Binding(veld), Width = w });
-        gv.Columns.Add(new GridViewColumn { Header = Lang.T("Util."), Width = 60, CellTemplate = Kleurcel("Util") });
-        gv.Columns.Add(new GridViewColumn { Header = Lang.T("Governing"), DisplayMemberBinding = new Binding("Maatgevend"), Width = 190 });
+        gv.Columns.Add(new GridViewColumn { Header = Lang.T("Util."), Width = 56, CellTemplate = Kleurcel("Util") });
+        gv.Columns.Add(new GridViewColumn { Header = Lang.T("Governing"), DisplayMemberBinding = new Binding("Maatgevend"), Width = 176 });
+        if (_gevallen is not null) gv.Columns.Add(_kolomCombi);
         _lijst.View = gv;
         _lijst.SelectionChanged += (_, _) => { _diagram.Selected = _lijst.SelectedItem is Rij r ? r.Staaf : null; _diagram.InvalidateVisual(); };
 
@@ -118,6 +119,8 @@ public sealed class FrameWindow : Window
     FrameDesignResult? _laatste;
     LoadSet? _gevallen;
     bool _bezig, _opnieuw;
+    /// <summary>Which combination governs a member; only shown for the worst of all combinations.</summary>
+    readonly GridViewColumn _kolomCombi = new() { Header = Lang.T("Governing combination"), DisplayMemberBinding = new Binding("Combinatie"), Width = 0 };
 
     static DataTemplate Kleurcel(string veld)
     {
@@ -130,7 +133,7 @@ public sealed class FrameWindow : Window
 
     static Rij RijVan(FrameMemberEval m, string c) =>
         new(m.Label, $"{m.N:0.000}", $"{m.MyMax * 1000:0.00}", $"{m.MzMax * 1000:0.00}",
-            $"{m.MEnd * 1000:0.00}", P(m.UtilN), P(m.UtilM), m.UtilBolt > 0 ? P(m.UtilBolt) : "-", P(m.Util), Tr.Governing(m.Governing) + c,
+            $"{m.MEnd * 1000:0.00}", P(m.UtilN), P(m.UtilM), m.UtilBolt > 0 ? P(m.UtilBolt) : "-", P(m.Util), Tr.Governing(m.Governing), c,
             m.Ok ? m.Util > 0.85 ? Brushes.DarkOrange : Stijl.Goed : Stijl.Fout);
 
     static string P(double u) => $"{u * 100:0} %";
@@ -183,11 +186,12 @@ public sealed class FrameWindow : Window
         if (rijen.Count == 0) rijen = r.Members.Select(m => (m, "")).ToList();
         _laatste = r;
         Tag = r;
-        _lijst.ItemsSource = rijen.OrderByDescending(x => x.m.Util).Select(x => RijVan(x.m, keuze == 1 ? "  ·  " + x.combi : "")).ToList();
+        _kolomCombi.Width = keuze == 1 ? 232 : 0;
+        _lijst.ItemsSource = rijen.OrderByDescending(x => x.m.Util).Select(x => RijVan(x.m, keuze == 1 ? Lang.T(x.combi) : "")).ToList();
         double truss = r.Truss.MaxUtil;
         var k = r.Critical;
         _samenvatting.Text = (r.StrengthOk ? "✔ " + Lang.T("Every member carries N + M") : "✖ " + Lang.T("Not every member carries N + M")) +
-            (naam == "" ? "" : "\n" + Lang.T("Combination") + ": " + naam) +
+            (naam == "" ? "" : "\n" + Lang.T("Combination") + ": " + Lang.T(naam)) +
             (k is null ? "" : "\n" + Lang.T("highest utilisation") + $" {k.Util * 100:0} % ({k.Label}, {Tr.Governing(k.Governing)})") +
             "\n" + Lang.T("truss analysis (hinges)") + $": {truss * 100:0} %" +
             "\n" + Lang.T("largest moment") + $" {r.MaxMomentKNm * 1000:0.00} Nm  ·  " + Lang.T("deflection at the load") + $" {r.LoadPointDeflectionMm:0.0} mm" +

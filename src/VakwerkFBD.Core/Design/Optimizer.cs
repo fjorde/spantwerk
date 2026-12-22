@@ -757,11 +757,27 @@ public static class Optimizer
     {
         o = ForJoints(o, a);
         var work = r.Model.Clone();
-        var st = StabilityCheck.Run(work, fallback, a, joints);
+        var alle = StabilityCheck.RunAll(work, fallback, a, joints);      // every load combination, worst first
+        var st = alle[0];
         if (st.Ok) return (r, st, 0);
         var st0 = st;
-        var cands = Candidates(o, r.SteelThickness, r.AluThickness);
-        if (cands.Count == 0) cands = Candidates(o);
+        // the metal that the design does not use yet counts with its first thickness: only for a member without a stiff enough
+        // profile in its own metal
+        var cands = Candidates(o, r.SteelThickness > 0 ? r.SteelThickness : null, r.AluThickness > 0 ? r.AluThickness : null);
+        // every combination counts, but in between only the ones that fail or come close are analysed again
+        var let = alle.Where(s => !s.Ok || s.MaxUtil > 0.85).Select(s => s.Combination).ToHashSet();
+        int aantal = alle.Count;
+        List<StabilityResult> Rest(Truss t) => let.Count >= aantal ? new() : StabilityCheck.RunAll(t, fallback, a, joints, only: n => !let.Contains(n));
+        bool PlaatEnMetaal(Truss t)
+        {
+            var proef = new OptimizerResult
+            {
+                Model = t, Design = DesignCheck.Run(t, fallback, a, null, o.Sheets), BothMetalsRequired = r.BothMetalsRequired, MinMetalShare = r.MinMetalShare,
+                Nesting = r.SheetsRequired ? Nesting.Nest(Nesting.Pieces(t, fallback, Naming.MemberLabels(t), o.Sheets, a.For(t).Connections), o.Sheets) : null,
+            };
+            return (proef.FitsSheets || !r.FitsSheets) && (proef.MetalsOk || !r.MetalsOk);
+        }
+        var anderMetaal = new List<Member>();
         var aa = a.For(work);
         var vast = Locked(work, o);
         var groep = Groups(work, o, vast);
@@ -777,28 +793,50 @@ public static class Optimizer
             }
             beste = Math.Min(beste, u);
             ct.ThrowIfCancellationRequested();
-            var zwak = new HashSet<Member>(st.Members.Where(x => x.HasProfile && x.Util > 0.97).Select(x => x.Member));
-            if ((!st.Stable || st.AlphaCrGlobal < 3) && st.Buckling.FirstGlobal is { } g && g.Participation.Count > 0)
+            var zwak = new HashSet<Member>();
+            foreach (var s in alle.Where(s => !s.Ok))               // the weak members of every combination that fails
             {
-                double pmax = g.Participation.Values.Max();
-                foreach (var kv in g.Participation.Where(kv => kv.Value >= 0.25 * pmax)) zwak.Add(kv.Key);
+                foreach (var x in s.Members.Where(x => x.HasProfile && x.Util > 0.97)) zwak.Add(x.Member);
+                if ((!s.Stable || s.AlphaCrGlobal < 3) && s.Buckling.FirstGlobal is { } g && g.Participation.Count > 0)
+                {
+                    double pmax = g.Participation.Values.Max();
+                    foreach (var kv in g.Participation.Where(kv => kv.Value >= 0.25 * pmax)) zwak.Add(kv.Key);
+                }
+                if (!s.Stable && s.Buckling.FirstGlobal is null && s.Buckling.Modes.FirstOrDefault()?.Main is Member mm) zwak.Add(mm);
             }
-            if (!st.Stable && st.Buckling.FirstGlobal is null && st.Buckling.Modes.FirstOrDefault()?.Main is Member mm) zwak.Add(mm);
             int nu = 0;
             var N = DesignForces(work, fallback, aa);              // the stiffer profile must still pass every strength check
             foreach (var gr in zwak.Where(m => !vast.Contains(m)).Select(m => groep[m]).Distinct())
             {
                 if (!work.Profiles.TryGetValue(gr[0], out var naam) || DesignCheck.ProfileOf(work, gr[0]) is not Profiel p) continue;
-                bool alu = DesignCheck.MaterialOf(p, fallback).IsAlu;
-                var c = Ranked(cands, work.Length(gr[0]), o).FirstOrDefault(c => c.Material.IsAlu == alu && c.Profile.Imin >= 1.25 * p.Imin && c.Profile.A >= p.A - 1e-9
+                var mat = DesignCheck.MaterialOf(p, fallback);
+                bool alu = mat.IsAlu;
+                Candidate? Stijver(bool metaal) => Ranked(cands, work.Length(gr[0]), o).FirstOrDefault(c => c.Material.IsAlu == metaal
+                                                  && c.Material.E * c.Profile.Imin >= 1.25 * mat.E * p.Imin && c.Material.E * c.Profile.A >= mat.E * p.A * (1 - 1e-9)
                                                   && Manufacture.FaceOk(c.Profile, aa.Connections) && gr.All(m => N.Fits(c, m, work.Length(m), o.MaxUtil, o.Sheets)));
+                var c = Stijver(alu);
+                bool wissel = c is null;
+                if (wissel) c = Stijver(!alu);
                 if (c is null || c.Profile.Naam == naam) continue;
                 foreach (var m in gr) work.Profiles[m] = c.Profile.Naam;
+                if (wissel && !PlaatEnMetaal(work))
+                {
+                    foreach (var m in gr) work.Profiles[m] = naam;
+                    continue;
+                }
+                if (wissel) anderMetaal.AddRange(gr);
                 nu += gr.Count;
             }
             if (nu == 0) break;
             changes += nu;
-            st = StabilityCheck.Run(work, fallback, a, joints);
+            alle = StabilityCheck.RunAll(work, fallback, a, joints, only: let.Contains);
+            if (alle.Count == 0 || alle[0].Ok)
+            {
+                var rest = Rest(work);
+                foreach (var s in rest.Where(s => !s.Ok || s.MaxUtil > 0.85)) let.Add(s.Combination);
+                alle = alle.Concat(rest).OrderBy(s => s, StabilityCheck.WorstFirst).ToList();
+            }
+            st = alle[0];
         }
         // the changes made it worse (the forces moved to other members): keep the design as it was
         if (!st.Ok && changes > 0 && st0.Stable && (!st.Stable || st.MaxUtil >= st0.MaxUtil))
@@ -806,12 +844,25 @@ public static class Optimizer
             r.Log.Add($"Stability: stiffer profiles did not help (max {st.MaxUtil * 100:0} % against {st0.MaxUtil * 100:0} %); the design is kept as it was.");
             return (r, st0, 0);
         }
-        if (st.Ok && changes > 0 && trimRuns > 0) st = Trim(work, r.Model, fallback, a, aa, o, joints, cands, groep, st, trimRuns, ct);
+        if (st.Ok && changes > 0 && trimRuns > 0)
+        {
+            var (voor, stVoor) = (new Dictionary<Member, string>(work.Profiles), st);
+            st = Trim(work, r.Model, fallback, a, aa, o, joints, cands, groep, st, trimRuns, ct, let.Contains);
+            if (!ReferenceEquals(st, stVoor) && Rest(work).Any(s => !s.Ok))
+            {
+                // a combination that was not watched fails now: back to the design before trimming
+                foreach (var kv in voor) work.Profiles[kv.Key] = kv.Value;
+                st = stVoor;
+            }
+        }
         if (changes > 0) changes = work.Members.Count(m => work.Profiles.TryGetValue(m, out var x) && (!r.Model.Profiles.TryGetValue(m, out var y) || x != y));
         var labels = Naming.MemberLabels(work);
+        // thickness of the sheet of a metal (0 = not used), also when a member got the other metal
+        double Dikte(bool alu, double oud) => work.Members.Select(m => DesignCheck.ProfileOf(work, m)).FirstOrDefault(p => p is { Project: true } && DesignCheck.MaterialOf(p, fallback).IsAlu == alu) is Profiel p
+            ? (oud > 0 ? oud : p.T) : 0;
         var res = new OptimizerResult
         {
-            Model = work, SteelThickness = r.SteelThickness, AluThickness = r.AluThickness, SheetsRequired = r.SheetsRequired,
+            Model = work, SteelThickness = Dikte(false, r.SteelThickness), AluThickness = Dikte(true, r.AluThickness), SheetsRequired = r.SheetsRequired,
             BothMetalsRequired = r.BothMetalsRequired, MinMetalShare = r.MinMetalShare, Iterations = r.Iterations, Candidates = r.Candidates,
             BoltChoice = r.BoltChoice, ThicknessCombos = r.ThicknessCombos,
         };
@@ -828,6 +879,10 @@ public static class Optimizer
         if (changes > 0 && o.MaxProfileTypes > 0 && soorten > o.MaxProfileTypes) res.Log.Add($"Stability needs {soorten} different profiles (setting: {o.MaxProfileTypes}).");
         res.Log.Add(st.Ok ? $"Stability: {changes} profile change(s) to pass bending and stability ({joints} joints, αcr {st.AlphaCr:0.0})."
                           : $"Stability: not passed after {changes} profile change(s) (max {st.MaxUtil * 100:0} %, αcr {st.AlphaCr:0.0}).");
+        var gewisseld = anderMetaal.Distinct().Where(m => DesignCheck.ProfileOf(work, m) is Profiel x && DesignCheck.ProfileOf(r.Model, m) is Profiel y
+                                                          && DesignCheck.MaterialOf(x, fallback).IsAlu != DesignCheck.MaterialOf(y, fallback).IsAlu).Select(m => labels[m]).ToList();
+        if (gewisseld.Count > 0) res.Log.Add($"Other metal for stability: {string.Join(", ", gewisseld)}.");
+        if (st.Combination != "") res.Log.Add($"Stability checked for every load combination; worst: {st.Combination}.");
         return (res, st, changes);
     }
 
@@ -835,7 +890,7 @@ public static class Optimizer
     /// (most extra mass first) the lightest profile between the first design and the present one with which the strength and the
     /// stability check still pass, found by halving the list. Changes <paramref name="work"/>; returns its stability result.</summary>
     static StabilityResult Trim(Truss work, Truss eerst, Materiaal fallback, AnalysisSettings a, AnalysisSettings aa, OptimizerSettings o, Solver.JointType joints,
-                                List<Candidate> cands, Dictionary<Member, List<Member>> groep, StabilityResult st, int runs, CancellationToken ct)
+                                List<Candidate> cands, Dictionary<Member, List<Member>> groep, StabilityResult st, int runs, CancellationToken ct, Func<string, bool> only)
     {
         double M(Truss t, Member m) => DesignCheck.ProfileOf(t, m) is Profiel p ? PerM(p, DesignCheck.MaterialOf(p, fallback), t.Length(m), o) * t.Length(m) : 0;
         var volgorde = work.Members.Where(m => work.Profiles[m] != eerst.Profiles.GetValueOrDefault(m)).Select(m => groep[m]).Distinct()
@@ -861,7 +916,7 @@ public static class Optimizer
                 foreach (var m in g) work.Profiles[m] = opties[mid].Profile.Naam;
                 runs--;
                 StabilityResult? s = null;
-                try { s = StabilityCheck.Run(work, fallback, a, joints); } catch (InvalidOperationException) { }
+                try { s = StabilityCheck.RunAll(work, fallback, a, joints, only: only).FirstOrDefault(); } catch (InvalidOperationException) { }
                 // the forces shift a little with the stiffness: every other member must stay strong enough too
                 if (s is { Ok: true })
                 {

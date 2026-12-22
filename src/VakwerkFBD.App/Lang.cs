@@ -72,9 +72,11 @@ public static class Lang
         ("Deflection at the load:", "Doorbuiging bij de last:"), ("Safety factor", "Veiligheidsfactor"), ("self-weight", "eigen gewicht"),
         ("Draw a truss first", "Teken eerst een vakwerk"), ("Project template", "Projectsjabloon"), ("the requirements are shown in the drawing and on the right under Requirements",
         "de eisen staan in de tekening en rechts onder Eisen"), ("Welcome. Choose a start option, or draw with Node and Member.", "Welkom. Kies een startoptie, of teken met Knoop en Staaf."),
-        ("Mirror node:", "Spiegelknoop:"), ("supports", "opleggingen"), ("top chord", "bovenrand"), ("bottom chord", "onderrand"), ("vertical", "verticaal"),
+        ("Mirror node:", "Spiegelknoop:"), ("supports", "opleggingen"), ("top chord", "bovenrand"), ("bottom chord", "onderrand"), ("vertical", "verticaal"), ("verticaals", "verticalen"),
         ("diagonal", "diagonaal"), ("support leg", "poot"), ("tube holder", "buishouder"),("purlin", "gording"), ("bracing", "windverband"),
-        ("yielding", "vloeien"), ("flexural buckling", "knik"), ("local buckling", "plooien"), ("torsional-flexural buckling", "buig-wringknik"),
+        ("yielding", "vloeien"), ("torsional-flexural buckling", "buig-wringknik"), ("flexural buckling", "knik"), ("local buckling", "plooien"), ("local + ", "plooien + "),
+        ("No global buckling mode among the lowest modes: only members buckle between their nodes, which the buckling check (χ) covers.", "Geen globale knikvorm bij de laagste vormen: alleen staven knikken tussen hun knopen, en dat zit al in de kniktoets (χ)."),
+        ("Lowest member mode:", "Laagste knikvorm van een staaf:"),
         ("buckling + joint eccentricity", "knik + excentriciteit"), ("slenderness limit", "slankheidsgrens"), ("net section (bolt holes)", "netto doorsnede (boutgaten)"),
         ("eccentric end connection", "excentrische aansluiting"), ("bolt shear", "afschuiving bout"), ("bearing", "stuik"), ("(too slender)", "(te slank)"),
         ("no profile", "geen profiel"), (" 3D: two truss planes on the 250 × 250 mm bolt square, bolted supports, purlins and bracing outside the free space.", " 3D: twee vakwerkvlakken op het boutvierkant van 250 × 250 mm, geboute opleggingen, gordingen en windverband buiten de vrije ruimte."), ("Does NOT fit on the sheets: ", "Past NIET uit de platen: "), ("Fits on the sheets: ", "Past uit de platen: "), ("does not fit on the sheets", "past niet uit de platen"), ("steel not used", "staal niet gebruikt"), ("aluminium not used", "aluminium niet gebruikt"), (" of 1 sheet", " van 1 plaat"), (" of 2 sheets", " van 2 platen"), (" of 3 sheets", " van 3 platen"), (" extra sheet(s) needed", " extra plaat/platen nodig"), ("(strips; members bolted directly)", "(stroken; staven direct gebout)"), ("gusset plates (if used) cut from the sheets", "knoopplaten (indien gebruikt) uit de platen"), ("(strips and gusset plates)", "(stroken en knoopplaten)"), ("joints ", "verbindingen "), ("failure load / own weight", "bezwijklast / eigen gewicht"), (" planes ", " vlakken "), (" apart", " uit elkaar"), ("holds ", "draagt "), (", buildable", ", te bouwen"), ("(ongeldig: ", "(ongeldig: "), ("cannot be analysed", "niet te berekenen"), (", tower legs (", ", torenpoten ("), ("(not valid: ", "(ongeldig: "), ("cannot be built: ", "niet te bouwen: "), (", buildable", ", te bouwen"), ("Cannot be built: ", "Niet te bouwen: "), ("too narrow for M", "te smal voor M"), (" bolts (flat ", "-bouten (vlak "), ("needs ", "nodig "), ("too short for its bolts", "te kort voor de bouten"), ("splice plate yielding", "verlengplaat vloeit"), ("splice plate net section", "verlengplaat netto doorsnede"), ("splice: ", "verlenging: "), (" parts: ", " delen: "), ("splice plate", "verlengplaat"), ("splice use", "benutting verlenging"), ("Steel", "Staal"), ("Box", "Koker"),
@@ -147,9 +149,29 @@ public static class Lang
                 if (c.Header is string ch && T(ch) is var t && t != ch) c.Header = t;
     }
 
+    /// <summary>Shows a bound text in the chosen language; the value itself stays English (list columns, dropdown choices).</summary>
+    public static readonly System.Windows.Data.IValueConverter Vertaler = new TekstVertaler();
+
+    sealed class TekstVertaler : System.Windows.Data.IValueConverter
+    {
+        public object? Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) => value is string s ? T(s) : value;
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => throw new NotSupportedException();
+    }
+
+    /// <summary>Dropdown whose English choices are compared in code: show them translated, keep the values.</summary>
+    public static void Items(ComboBox cb)
+    {
+        var tekst = new FrameworkElementFactory(typeof(TextBlock));
+        tekst.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding { Converter = Vertaler });
+        cb.ItemTemplate = new DataTemplate { VisualTree = tekst };
+    }
+
     // ------------------------------------------------------------------ patterns (texts with numbers / names)
     static readonly (Regex, string)[] Patronen =
     {
+        (new(@"^Other metal for stability: (.*)\.$"), "Ander metaal voor de stabiliteit: $1."),
+        (new(@"^Stability checked for every load combination; worst: (.*)\.$"), "Stabiliteit getoetst voor elke belastingcombinatie; slechtste: $1."),
+        (new(@"^Stability: worst load combination: (.*)$"), "Stabiliteit: slechtste belastingcombinatie: $1"),
         (new(@"^(\d+) member\(s\) optimized; the other (\d+) keep their profile\.$"), "$1 staaf/staven geoptimaliseerd; de andere $2 houden hun profiel."),
         (new(@"^Not optimized and not strong enough yet: (.*)\.$"), "Niet geoptimaliseerd en nog niet sterk genoeg: $1."),
         (new(@"^Stability needs (\d+) different profiles \(setting: (\d+)\)\.$"), "Voor de stabiliteit zijn $1 verschillende profielen nodig (instelling: $2)."),
@@ -164,6 +186,13 @@ public static class Lang
         (new(@"^With the load beside its place or pulling askew a member is used (\S+) %\.$"), "Met de last naast zijn plek of scheef trekkend is een staaf voor $1 % benut."),
         (new(@"^project setting: load (\S+) mm beside its place, pulling (\S+)° askew$"), "projectkeuze: last $1 mm naast zijn plek, $2° scheef"),
         (new(@"^Cheapest so far: (.+)$"), "Goedkoopste tot nu toe: $1"),
+        (new(@"^steel (\S+) % of 1 sheet$"), "staal $1 % van 1 plaat"), (new(@"^steel (\S+) % of (\d+) sheets$"), "staal $1 % van $2 platen"),
+        (new(@"^aluminium (\S+) % of 1 sheet$"), "aluminium $1 % van 1 plaat"), (new(@"^aluminium (\S+) % of (\d+) sheets$"), "aluminium $1 % van $2 platen"),
+        (new(@"^\((\d+) extra sheet\(s\) needed\)$"), "($1 extra plaat/platen nodig)"),
+        (new(@"^steel (\S+) / alu (\S+) mm$"), "staal $1 / alu $2 mm"),
+        (new(@"^steel (\S+) mm$"), "staal $1 mm"),
+        (new(@"^(\d+) profiles$"), "$1 profielen"),
+        (new(@"^Test load × (\S+)$"), "Testlast × $1"),
         (new(@"^Cheapest generated design: (.+)$"), "Goedkoopste gegenereerde ontwerp: $1"),
         (new(@"^Member groups \((\w+)\): (\d+) group\(s\) with one profile each\.$"), "Staafgroepen ($1): $2 groep(en) met elk één profiel."),
         (new(@"^anchor (\d+) × M(\d+): shear (\S+) kN \+ tension (\S+) kN$"), "anker $1 × M$2: afschuiving $3 kN + trek $4 kN"),
@@ -912,8 +941,8 @@ public static class Lang
         ["The test load of the project stays the booklet check (× safety factor). Add snow, wind, crop and other loads here: Spantwerk makes the combinations of EN 1990 and checks every member for the governing one."] =
             "De testlast van het project blijft de boekje-toets (× veiligheidsfactor). Voeg hier sneeuw, wind, gewas en andere lasten toe: Spantwerk maakt de combinaties volgens EN 1990 en toetst elke staaf op de maatgevende.",
         ["Kind"] = "Soort", ["Applied to"] = "Aangrijpend op", ["Permanent"] = "Permanent", ["Crop"] = "Gewas", ["Snow"] = "Sneeuw", ["Wind"] = "Wind", ["Maintenance"] = "Onderhoud", ["User"] = "Eigen",
-        ["Only nodal loads"] = "Alleen knooplasten", ["Top chord, vertical (per m horizontal)"] = "Bovenrand, verticaal (per m horizontaal)",
-        ["Top chord, perpendicular (+ pressure, − suction)"] = "Bovenrand, loodrecht (+ druk, − zuiging)", ["Bottom chord, vertical (per m horizontal)"] = "Onderrand, verticaal (per m horizontaal)",
+        ["Only nodal loads"] = "Alleen knooplasten", ["Top chord, vertical (per m horiz.)"] = "Bovenrand, verticaal (per m horiz.)",
+        ["Top chord, perpendicular (− = suction)"] = "Bovenrand, loodrecht (− = zuiging)", ["Bottom chord, vertical (per m horiz.)"] = "Onderrand, verticaal (per m horiz.)",
         ["q is a line load along the chord of this truss: snow s or wind w [kN/m²] × the spacing between trusses [m]; crop kg/m × 0.00981. Cases of the same kind are alternatives (wind from the left or from the right)."] =
             "q is een lijnlast langs de rand van dit vakwerk: sneeuw s of wind w [kN/m²] × de afstand tussen de spanten [m]; gewas kg/m × 0,00981. Gevallen van dezelfde soort zijn alternatieven (wind van links of van rechts).",
         ["load [kN/m²]"] = "last [kN/m²]", ["× spacing [m]"] = "× hart-op-hart [m]", ["Add example: snow + wind"] = "Voorbeeld toevoegen: sneeuw + wind",
@@ -1184,13 +1213,24 @@ public static class Lang
         ["Frequently asked questions with a search box: getting started, calculation, F6, joints, making it."] = "Veelgestelde vragen met een zoekvak: beginnen, rekenen, F6, verbindingen, maken.",
         ["Frequently asked questions, with a search box"] = "Veelgestelde vragen, met een zoekvak",
         ["Seismic"] = "Aardbeving",
-        ["Moving point load on the bottom chord (q in kN)"] = "Rijdende puntlast op de onderrand (q in kN)",
-        ["Moving point load on the top chord (q in kN)"] = "Rijdende puntlast op de bovenrand (q in kN)",
+        ["Moving load, bottom chord (q in kN)"] = "Rijdende last, onderrand (q in kN)",
+        ["Moving load, top chord (q in kN)"] = "Rijdende last, bovenrand (q in kN)",
         ["A moving load (trolley) is a point load q [kN] put on every chord node in turn; the check keeps the worst position. Seismic: q is the horizontal acceleration a/g; it pushes sideways on the permanent weight, the self-weight and 0.8 × the crop, in both directions (accidental combination G + AEd + ψ2·Q)."] = "Een rijdende last (trolley) is een puntlast q [kN] die om de beurt op elke randknoop staat; de toets houdt de slechtste stand. Aardbeving: q is de horizontale versnelling a/g; die duwt zijwaarts op het blijvende gewicht, het eigen gewicht en 0,8 × het gewas, in beide richtingen (buitengewone combinatie G + AEd + ψ2·Q).",
         ["Cheapest (cost estimate, prices under Report > Cost)"] = "Goedkoopste (kostenraming, prijzen onder Rapport > Kosten)",
         ["Skewed load"] = "Scheve last",
         ["Load hangs beside its place [mm] (0 = off)"] = "Last hangt naast zijn plek [mm] (0 = uit)",
         ["Load pulls off the vertical [°] (0 = off)"] = "Last trekt scheef [°] (0 = uit)",
+        ["These settings are used by Solve, the optimizer and the simulation lab. The predicted failure load is calculated without safety factor; the working load = failure load / safety factor."] =
+            "Deze instellingen gelden voor Oplossen, het optimaliseren en het simulatielab. De voorspelde bezwijklast is berekend zonder veiligheidsfactor; de werklast = bezwijklast / veiligheidsfactor.",
+        ["Cheapest design that passes bending and stability"] = "Goedkoopste ontwerp dat voldoet aan buiging en stabiliteit",
+        ["failure load / own weight"] = "bezwijklast / eigen gewicht",
+        ["Unstable: under this load the structure buckles (second-order stiffness not positive definite)."] = "Instabiel: onder deze last knikt de constructie (tweede-ordestijfheid niet positief definiet).",
+        ["1 member to aluminium"] = "1 staaf naar aluminium", ["1 member to steel"] = "1 staaf naar staal",
+        ["too slender"] = "te slank", ["profile not allowed"] = "profiel niet toegestaan",
+        ["Plain"] = "Effen", ["mixed"] = "gemengd", ["Alu"] = "Aluminium",
+        ["Fits on the sheets"] = "Past uit de platen", ["Does NOT fit on the sheets"] = "Past NIET uit de platen",
+        ["steel not used"] = "geen staal", ["aluminium not used"] = "geen aluminium",
+        ["(strips and gusset plates)"] = "(stroken en knoopplaten)", ["(strips; members bolted directly)"] = "(stroken; staven direct op elkaar gebout)",
         ["Skewed load: no member or bolt is used more than under the centred load."] = "Scheve last: geen staaf of bout wordt zwaarder belast dan onder de rechte last.",
         ["The calculation assumes exact material, thickness, straight strips and perfect joints. Here the design is 'built' many times with realistic random deviations: strength and stiffness per sheet, sheet thickness tolerance, crooked strips, joints where the force enters a little off-centre or the bolts are not tight, nodes a few mm off, and the load a little beside its place or pulling askew (Loads & safety). Each copy gets its own failure load."] = "De berekening gaat uit van precies materiaal, precieze dikte, rechte stroken en perfecte knopen. Hier wordt het ontwerp vaak 'gebouwd' met realistische willekeurige afwijkingen: sterkte en stijfheid per plaat, diktetolerantie, kromme stroken, knopen waar de kracht iets naast het midden aangrijpt of de bouten niet vastzitten, knopen die een paar mm verkeerd zitten, en een last die iets naast zijn plek hangt of scheef trekt (Belasting en veiligheid). Elk exemplaar krijgt zijn eigen bezwijklast.",
         ["ψ0: defaults of EN 1990 (table A1.1). EN 13031-1:2019 has no partial factors of its own: it refers to EN 1990 and the national annex. The greenhouse preset is consequence class CC1 in the Netherlands; check it against the national annex before you use it for a real building."] = "ψ0: standaardwaarden van EN 1990 (tabel A1.1). EN 13031-1:2019 heeft geen eigen partiële factoren: de norm verwijst naar EN 1990 en de nationale bijlage. De kasinstelling is gevolgklasse CC1 in Nederland; controleer haar in de nationale bijlage voordat je haar voor een echt gebouw gebruikt.",
