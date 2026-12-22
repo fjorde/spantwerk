@@ -72,7 +72,7 @@ public static class Lang
         ("Deflection at the load:", "Doorbuiging bij de last:"), ("Safety factor", "Veiligheidsfactor"), ("self-weight", "eigen gewicht"),
         ("Draw a truss first", "Teken eerst een vakwerk"), ("Project template", "Projectsjabloon"), ("the requirements are shown in the drawing and on the right under Requirements",
         "de eisen staan in de tekening en rechts onder Eisen"), ("Welcome. Choose a start option, or draw with Node and Member.", "Welkom. Kies een startoptie, of teken met Knoop en Staaf."),
-        ("Mirror node:", "Spiegelknoop:"), ("supports", "opleggingen"), ("top chord", "bovenrand"), ("bottom chord", "onderrand"), ("vertical", "verticaal"),
+        ("Mirror node:", "Spiegelknoop:"), ("supports", "opleggingen"), ("top chord", "bovenrand"), ("bottom chord", "onderrand"), ("vertical", "verticaal"), ("verticaals", "verticalen"),
         ("diagonal", "diagonaal"), ("support leg", "poot"), ("tube holder", "buishouder"),("purlin", "gording"), ("bracing", "windverband"),
         ("yielding", "vloeien"), ("flexural buckling", "knik"), ("local buckling", "plooien"), ("torsional-flexural buckling", "buig-wringknik"),
         ("buckling + joint eccentricity", "knik + excentriciteit"), ("slenderness limit", "slankheidsgrens"), ("net section (bolt holes)", "netto doorsnede (boutgaten)"),
@@ -147,6 +147,23 @@ public static class Lang
                 if (c.Header is string ch && T(ch) is var t && t != ch) c.Header = t;
     }
 
+    /// <summary>Shows a bound text in the chosen language; the value itself stays English (list columns, dropdown choices).</summary>
+    public static readonly System.Windows.Data.IValueConverter Vertaler = new TekstVertaler();
+
+    sealed class TekstVertaler : System.Windows.Data.IValueConverter
+    {
+        public object? Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) => value is string s ? T(s) : value;
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => throw new NotSupportedException();
+    }
+
+    /// <summary>Dropdown whose English choices are compared in code: show them translated, keep the values.</summary>
+    public static void Items(ComboBox cb)
+    {
+        var tekst = new FrameworkElementFactory(typeof(TextBlock));
+        tekst.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding { Converter = Vertaler });
+        cb.ItemTemplate = new DataTemplate { VisualTree = tekst };
+    }
+
     // ------------------------------------------------------------------ patterns (texts with numbers / names)
     static readonly (Regex, string)[] Patronen =
     {
@@ -164,6 +181,12 @@ public static class Lang
         (new(@"^With the load beside its place or pulling askew a member is used (\S+) %\.$"), "Met de last naast zijn plek of scheef trekkend is een staaf voor $1 % benut."),
         (new(@"^project setting: load (\S+) mm beside its place, pulling (\S+)° askew$"), "projectkeuze: last $1 mm naast zijn plek, $2° scheef"),
         (new(@"^Cheapest so far: (.+)$"), "Goedkoopste tot nu toe: $1"),
+        (new(@"^steel (\S+) % of 1 sheet$"), "staal $1 % van 1 plaat"), (new(@"^steel (\S+) % of (\d+) sheets$"), "staal $1 % van $2 platen"),
+        (new(@"^aluminium (\S+) % of 1 sheet$"), "aluminium $1 % van 1 plaat"), (new(@"^aluminium (\S+) % of (\d+) sheets$"), "aluminium $1 % van $2 platen"),
+        (new(@"^\((\d+) extra sheet\(s\) needed\)$"), "($1 extra plaat/platen nodig)"),
+        (new(@"^steel (\S+) / alu (\S+) mm$"), "staal $1 / alu $2 mm"),
+        (new(@"^steel (\S+) mm$"), "staal $1 mm"),
+        (new(@"^(\d+) profiles$"), "$1 profielen"),
         (new(@"^Cheapest generated design: (.+)$"), "Goedkoopste gegenereerde ontwerp: $1"),
         (new(@"^Member groups \((\w+)\): (\d+) group\(s\) with one profile each\.$"), "Staafgroepen ($1): $2 groep(en) met elk één profiel."),
         (new(@"^anchor (\d+) × M(\d+): shear (\S+) kN \+ tension (\S+) kN$"), "anker $1 × M$2: afschuiving $3 kN + trek $4 kN"),
@@ -1191,6 +1214,14 @@ public static class Lang
         ["Skewed load"] = "Scheve last",
         ["Load hangs beside its place [mm] (0 = off)"] = "Last hangt naast zijn plek [mm] (0 = uit)",
         ["Load pulls off the vertical [°] (0 = off)"] = "Last trekt scheef [°] (0 = uit)",
+        ["These settings are used by Solve, the optimizer and the simulation lab. The predicted failure load is calculated without safety factor; the working load = failure load / safety factor."] =
+            "Deze instellingen gelden voor Oplossen, het optimaliseren en het simulatielab. De voorspelde bezwijklast is berekend zonder veiligheidsfactor; de werklast = bezwijklast / veiligheidsfactor.",
+        ["Cheapest design that passes bending and stability"] = "Goedkoopste ontwerp dat voldoet aan buiging en stabiliteit",
+        ["failure load / own weight"] = "bezwijklast / eigen gewicht",
+        ["Plain"] = "Effen", ["mixed"] = "gemengd", ["Alu"] = "Aluminium",
+        ["Fits on the sheets"] = "Past uit de platen", ["Does NOT fit on the sheets"] = "Past NIET uit de platen",
+        ["steel not used"] = "geen staal", ["aluminium not used"] = "geen aluminium",
+        ["(strips and gusset plates)"] = "(stroken en knoopplaten)", ["(strips; members bolted directly)"] = "(stroken; staven direct op elkaar gebout)",
         ["Skewed load: no member or bolt is used more than under the centred load."] = "Scheve last: geen staaf of bout wordt zwaarder belast dan onder de rechte last.",
         ["The calculation assumes exact material, thickness, straight strips and perfect joints. Here the design is 'built' many times with realistic random deviations: strength and stiffness per sheet, sheet thickness tolerance, crooked strips, joints where the force enters a little off-centre or the bolts are not tight, nodes a few mm off, and the load a little beside its place or pulling askew (Loads & safety). Each copy gets its own failure load."] = "De berekening gaat uit van precies materiaal, precieze dikte, rechte stroken en perfecte knopen. Hier wordt het ontwerp vaak 'gebouwd' met realistische willekeurige afwijkingen: sterkte en stijfheid per plaat, diktetolerantie, kromme stroken, knopen waar de kracht iets naast het midden aangrijpt of de bouten niet vastzitten, knopen die een paar mm verkeerd zitten, en een last die iets naast zijn plek hangt of scheef trekt (Belasting en veiligheid). Elk exemplaar krijgt zijn eigen bezwijklast.",
         ["ψ0: defaults of EN 1990 (table A1.1). EN 13031-1:2019 has no partial factors of its own: it refers to EN 1990 and the national annex. The greenhouse preset is consequence class CC1 in the Netherlands; check it against the national annex before you use it for a real building."] = "ψ0: standaardwaarden van EN 1990 (tabel A1.1). EN 13031-1:2019 heeft geen eigen partiële factoren: de norm verwijst naar EN 1990 en de nationale bijlage. De kasinstelling is gevolgklasse CC1 in Nederland; controleer haar in de nationale bijlage voordat je haar voor een echt gebouw gebruikt.",
