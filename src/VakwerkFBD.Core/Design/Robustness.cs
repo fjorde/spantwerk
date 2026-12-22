@@ -105,7 +105,7 @@ public class RobustResult
 
 /// <summary>Robustness of a design (Monte Carlo): the design is 'built' many times with random but realistic deviations — material
 /// strength and stiffness per sheet, sheet thickness, crookedness of the strips, imperfect joints (extra eccentricity, weaker bolt groups)
-/// and node position errors. For every copy the failure load is calculated; the 5 % lower bound shows what you can count on, and the
+/// and node position errors, and the load a little beside its place or pulling askew (<see cref="SkewLoad"/>, when set). For every copy the failure load is calculated; the 5 % lower bound shows what you can count on, and the
 /// list of weak spots shows where it goes wrong first.
 /// <para>Per copy the weakest link counts: members, member-end bolts, splices, gusset plates and (without gusset plates, in 2D) the one
 /// bolt per node of the bolted model. The node bolt is checked with the forces of the applied load and of the self-weight apart,
@@ -194,6 +194,8 @@ public static class Robustness
                 catch (InvalidOperationException ex) { res.Notes.Add("Global buckling not included: " + ex.Message); }
             }
         }
+        // the load a little beside its place and pulling askew, different in every copy (only when set in the analysis settings)
+        var scheef = SkewLoad.Changes(t, a);
         var volgorde = new string?[r.Samples];
         var instort = new double[r.Samples];
         var uitkomst = new (double kg, string? zwak, string? mode)[r.Samples];
@@ -231,6 +233,8 @@ public static class Robustness
             var exc = t.Members.ToDictionary(m => m, _ => r.JointEccentricity * rng.NextDouble());
             var kwal = t.Members.ToDictionary(m => m, _ => r.JointQuality + (1 - r.JointQuality) * rng.NextDouble());
             var kwalKnoop = t.NodeNames.ToDictionary(n => n, _ => r.JointQuality + (1 - r.JointQuality) * rng.NextDouble());
+            if (scheef.Count > 0)                                              // drawn last: the other deviations stay the same as without it
+                foreach (var (n, f) in SkewLoad.Draw(t, scheef, rng)) tb.Loads[n] = f;
             var gat = (Materiaal mat) => StaafToets.GatStandaard(mat);
             // gusset plate in the most used metal of this sample (so its strength varies with the sheet it is cut from)
             var plaatMat = a.CheckConnections && a.Connections.GussetPlates && prof.Count > 0

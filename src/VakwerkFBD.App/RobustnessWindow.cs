@@ -50,7 +50,7 @@ public class RobustnessWindow : Window
         kop.Children.Add(new TextBlock { Text = "Robustness check — " + t.Title, FontSize = 17, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
         kop.Children.Add(Stijl.Zacht("The calculation assumes exact material, thickness, straight strips and perfect joints. Here the design is 'built' many times " +
                                      "with realistic random deviations: strength and stiffness per sheet, sheet thickness tolerance, crooked strips, joints where the " +
-                                     "force enters a little off-centre or the bolts are not tight, and nodes a few mm off. Each copy gets its own failure load."));
+                                     "force enters a little off-centre or the bolts are not tight, nodes a few mm off, and the load a little beside its place or pulling askew (Loads & safety). Each copy gets its own failure load."));
         var knoppen = new StackPanel { Orientation = Orientation.Horizontal };
         knoppen.Children.Add(Stijl.Knop(Stijl.IOplossen, "Run again", "New check with the current settings", Start, groot: false, accent: true));
         knoppen.Children.Add(Stijl.Knop(Stijl.IInstel, "Scatter settings...", "How much the material, thickness, strips, joints and nodes deviate", Instellen, groot: false));

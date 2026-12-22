@@ -1189,5 +1189,6 @@ public static class Lang
         ["Load hangs beside its place [mm] (0 = off)"] = "Last hangt naast zijn plek [mm] (0 = uit)",
         ["Load pulls off the vertical [°] (0 = off)"] = "Last trekt scheef [°] (0 = uit)",
         ["Skewed load: no member or bolt is used more than under the centred load."] = "Scheve last: geen staaf of bout wordt zwaarder belast dan onder de rechte last.",
+        ["The calculation assumes exact material, thickness, straight strips and perfect joints. Here the design is 'built' many times with realistic random deviations: strength and stiffness per sheet, sheet thickness tolerance, crooked strips, joints where the force enters a little off-centre or the bolts are not tight, nodes a few mm off, and the load a little beside its place or pulling askew (Loads & safety). Each copy gets its own failure load."] = "De berekening gaat uit van precies materiaal, precieze dikte, rechte stroken en perfecte knopen. Hier wordt het ontwerp vaak 'gebouwd' met realistische willekeurige afwijkingen: sterkte en stijfheid per plaat, diktetolerantie, kromme stroken, knopen waar de kracht iets naast het midden aangrijpt of de bouten niet vastzitten, knopen die een paar mm verkeerd zitten, en een last die iets naast zijn plek hangt of scheef trekt (Belasting en veiligheid). Elk exemplaar krijgt zijn eigen bezwijklast.",
     };
 }

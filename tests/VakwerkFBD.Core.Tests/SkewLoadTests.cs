@@ -70,4 +70,34 @@ public class SkewLoadTests
         Assert.NotEmpty(rijen);
         Assert.All(rijen, r => Assert.True(r.Ok, $"{r.Item} {r.Check} {r.Util:0.00}"));
     }
+
+    [Fact]
+    public void Built_copies_get_a_random_skew_that_keeps_the_vertical_load()
+    {
+        var t = Paar();
+        var a = new AnalysisSettings { SkewMm = 20, SkewDegrees = 2 };
+        var ch = SkewLoad.Changes(t, a);
+        Assert.Equal(2, ch.Count);
+        var rng = new Random(1);
+        double max = 0.6 * Math.Tan(2 * Math.PI / 180);
+        for (int i = 0; i < 200; i++)
+        {
+            var l = SkewLoad.Draw(t, ch, rng);
+            Assert.Equal(-0.6, l.Values.Sum(v => v.Y), 9);
+            Assert.InRange(l["P"].Y, -0.36 - 1e-9, -0.24 + 1e-9);
+            Assert.InRange(l.Values.Sum(v => v.X), -max - 1e-9, max + 1e-9);
+        }
+    }
+
+    [Fact]
+    public void Robustness_is_lower_with_a_skewed_load_in_3D()
+    {
+        var o = new OptimizerSettings { RespectSheets = false };
+        var m = Optimizer.Run(DesignGenerator.Layouts(Requirements.Default("KUBO"), 1, true)[0].Model, Optimizer.Steel, new AnalysisSettings(), o).Model;
+        var r = new RobustSettings { Samples = 100, GlobalBuckling = false };
+        var recht = Robustness.Run(m, Optimizer.Steel, new AnalysisSettings(), o.Sheets, r);
+        var scheef = Robustness.Run(m, Optimizer.Steel, new AnalysisSettings { SkewMm = 10, SkewDegrees = 2 }, o.Sheets, r);
+        Assert.Equal(recht.NominalKg, scheef.NominalKg, 6);
+        Assert.True(scheef.P5 < recht.P5);
+    }
 }
