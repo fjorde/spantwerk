@@ -63,7 +63,7 @@ public sealed class StabilityWindow : Window
             _combi.Items.Add(Lang.T("Loads of the model (test load)"));
             _combi.Items.Add(Lang.T("Worst of all combinations"));
             foreach (var k in set.Combinations(t, a.SafetyFactor, mat, a).Where(k => k.Uls && !k.Booklet)) _combi.Items.Add(k.Name);
-            _combi.SelectedIndex = t.Loads.Count > 0 ? 0 : 1;
+            _combi.SelectedIndex = 1;      // the same as the check overview, F6 and the report: the worst combination
             _combi.SelectionChanged += (_, _) => Bereken();
             links.Children.Add(_combi);
         }
@@ -73,7 +73,7 @@ public sealed class StabilityWindow : Window
         links.Children.Add(Stijl.Zacht(Lang.T("β = 1: the normal member check (pinned ends, system length). β model: N_cr = λ·N_Ed of the lowest mode the member takes part in, β = π·√(E·I_min/N_cr)/L (in 2D out-of-plane buckling stays β = 1). 2nd order: P-Δ analysis with the sway imperfection in the shape of the lowest global mode, then N + M with β = 1 (EN 1993-1-1 5.2.2(7)b). The verdict uses the second-order check.")));
         var knoppen = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
         knoppen.Children.Add(Stijl.Tekstknop(Lang.T("Analyse"), Bereken, true, 110));
-        knoppen.Children.Add(Stijl.Tekstknop(Lang.T("Use buckling lengths in Solve"), () => { if (_r is not null) _gebruik(_r); }, false, 230));
+        knoppen.Children.Add(Stijl.Tekstknop(Lang.T("Use buckling lengths in Solve"), GebruikKniklengtes, false, 230));
         knoppen.Children.Add(Stijl.Tekstknop(Lang.T("Back to β = 1"), () => _gebruik(null), false, 130));
         links.Children.Add(knoppen);
 
@@ -125,6 +125,23 @@ public sealed class StabilityWindow : Window
     }
 
     static string P(double u) => $"{u * 100:0} %";
+
+    /// <summary>Solve analyses the loads of the model, so the buckling lengths come from those loads, also when the window shows
+    /// a load combination.</summary>
+    async void GebruikKniklengtes()
+    {
+        if (_r is not StabilityResult r || _bezig) return;
+        if (r.Combination != "" && _t.Loads.Count > 0)
+        {
+            var model = _t.Clone();
+            var instellingen = _as.Clone();
+            Cursor = System.Windows.Input.Cursors.Wait;
+            try { r = await Task.Run(() => StabilityCheck.Run(model, _mat, instellingen, r.Joints, Naming.MemberLabels(model))); }
+            catch (InvalidOperationException ex) { _samenvatting.Text = ex.Message; _samenvatting.Foreground = Stijl.Fout; return; }
+            finally { Cursor = null; }
+        }
+        _gebruik(r);
+    }
 
     bool _bezig, _opnieuw;
 
@@ -200,7 +217,7 @@ public sealed class StabilityWindow : Window
         _details.Text = Lang.T(r.Classification) +
             "\n" + (combinatie == "" ? Lang.T("Design load = (load × dynamic factor + self-weight) × safety factor") + $" {r.LoadFactor:0.##}." : Lang.T("The factors of the combination are in the loads.")) +
             (so is null ? "\n" + Lang.T("Second order") + ": " + Lang.T(r.SecondOrderError ?? "-")
-                        : "\n" + Lang.T("Imperfection") + ": " + so.ImperfectionText + "." +
+                        : "\n" + Lang.T("Imperfection") + ": " + Lang.T(so.ImperfectionText) + "." +
                           "\n" + Lang.T("Second order") + $": {so.Iterations} " + Lang.T("iterations") + (so.Converged ? "" : " (" + Lang.T("not converged") + ")") +
                           $", " + Lang.T("displacements × ") + $"{so.Amplification:0.00}.") +
             "\n" + string.Format(CultureInfo.InvariantCulture, Lang.T("Model: {0} parts per member, {1} unknowns, {2:0} ms."), r.Buckling.Subdivisions, r.Buckling.Dofs, r.Buckling.MillisecondsUsed);
