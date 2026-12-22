@@ -693,9 +693,11 @@ Bestand: `Design/SkewLoad.cs`. In de test ligt de buis of de karabiner nooit pre
 - **Verschoven over e** langs het vakwerk: het aandeel van twee lastknopen naast elkaar verandert met F·e/s. In 3D ook tussen de twee vlakken. De last kan niet buiten de twee knopen hangen, dus de verschuiving stopt als alles op één knoop rust. Bij één lastknoop (het zadel van KUBO in 2D, de karabiner) heeft een verschuiving geen effect.
 - **Scheef getrokken over φ:** een horizontale kracht F·tan φ, in x en in 3D ook in y.
 
-De standen worden niet bij elkaar opgeteld; de slechtste telt. F6 kiest profielen die elke stand dragen. De app begint met e = 10 mm en φ = 2° (Belasting en veiligheid; 0 = uit). Dat zijn projectkeuzes, geen regel uit de Eurocode. De bezwijklast, de doorbuiging, de lastcombinaties en de stabiliteitsanalyse gaan nog uit van de rechte last.
+De standen worden niet bij elkaar opgeteld; de slechtste telt. F6 kiest profielen die elke stand dragen. De app begint met e = 10 mm en φ = 2° (Belasting en veiligheid; 0 = uit). Dat zijn projectkeuzes, geen regel uit de Eurocode. De berekende bezwijklast (zonder spreiding), de doorbuiging, de lastcombinaties en de stabiliteitsanalyse gaan nog uit van de rechte last.
 
 Een voorbeeld: een KUBO in 3D, geoptimaliseerd voor alleen de rechte last, had bij 2° een staaf op 123 % terwijl die recht 65 % was. Opnieuw geoptimaliseerd met de scheve last werd dat 97 %, zonder extra gewicht.
+
+De Monte Carlo (paragraaf 16) en de testdagvoorspelling geven elke gebouwde kopie een eigen, willekeurige scheefstand binnen deze waarden. Bij een KUBO in 3D die alleen op de rechte last was ontworpen, daalde P5 daardoor van 101 naar 64 kg, onder de eis van 70 kg. Ontworpen op de scheve last was P5 100 kg.
 
 ---
 
@@ -718,6 +720,7 @@ De rekenwaarde gaat uit van exacte maten en minimale sterktes. Een door studente
 | Knoopexcentriciteit | [0 ; 2] mm per staaf |
 | Kwaliteit boutgroep | capaciteit × [0,8 ; 1] per verbinding |
 | Knooppositie | σ = 1,5 mm |
+| Plek en richting van de last | [−1 ; 1] × de ingestelde verschuiving en hoek (paragraaf 15.1), elk effect apart geloot en tegelijk aangebracht; in de app 10 mm en 2° |
 
 ### Per kopie
 

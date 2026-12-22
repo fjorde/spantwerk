@@ -88,6 +88,27 @@ public static class SkewLoad
         }
     }
 
+    /// <summary>Change of the node loads per effect (shift along, shift across, pull in x, pull in y) at its full value in one direction.</summary>
+    public static List<Dictionary<string, Vec3>> Changes(Truss t, AnalysisSettings a) =>
+        Positions(t, a).Where((_, i) => i % 2 == 0)
+                       .Select(s => t.Loads.ToDictionary(kv => kv.Key, kv => s.Model.Loads[kv.Key] - kv.Value)).ToList();
+
+    /// <summary>The load as it may hang in one built copy: every effect at once, each a random part of its full value in [−1, 1].
+    /// The total vertical load stays the same and no node is lifted (the parts are halved when the two shifts together would do that).</summary>
+    public static Dictionary<string, Vec3> Draw(Truss t, List<Dictionary<string, Vec3>> changes, Random rng)
+    {
+        int op = t.Dim == 3 ? 2 : 1;
+        var u = changes.Select(_ => 2 * rng.NextDouble() - 1).ToList();
+        Dictionary<string, Vec3> Met(double f) => t.Loads.ToDictionary(kv => kv.Key, kv =>
+        {
+            var v = kv.Value;
+            for (int i = 0; i < changes.Count; i++) v += changes[i][kv.Key] * (f * u[i]);
+            return v;
+        });
+        var uit = Met(1);
+        return uit.Any(kv => kv.Value[op] * t.Loads[kv.Key][op] < 0) ? Met(0.5) : uit;
+    }
+
     /// <summary>Highest use of a member: strength, or the slenderness against its limit when that is exceeded (a tension member that
     /// comes under compression has a stricter limit).</summary>
     static double Use(MemberEval m) => m.Check is { LamOk: false } c ? Math.Max(m.Util, c.Lam / c.LamLim) : m.Util;
