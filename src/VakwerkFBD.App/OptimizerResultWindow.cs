@@ -81,6 +81,8 @@ public sealed class OptimizerResultWindow : Window
         if (res.BoltChoice is var (gekozen, meer, m1, m2))
             Regel(mat, Lang.T("Bolts per member end"),
                   string.Format(CultureInfo.CurrentCulture, Lang.T("{0}  (1 bolt: {1}, {2} bolts: {3})"), gekozen, Gram(m1), meer, Gram(m2)));
+        if (res.Cost is double prijs)
+            Regel(mat, Lang.T("Estimated cost"), string.Format(CultureInfo.CurrentCulture, Lang.T("€ {0:0.00} (profiles chosen on cost; prices under Report > Cost)"), prijs));
         sp.Children.Add(Blok(Lang.T("Material and sheets"), mat));
 
         // members given the other metal, grouped

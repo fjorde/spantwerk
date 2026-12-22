@@ -109,6 +109,17 @@ public partial class MainWindow
         velden.Add(new Veld("umax", "Maximum utilisation (1.0 = 100 %)", InvoerVenster.Tekst(_os.MaxUtil)));
         velden.Add(new Veld("types", "Max. different profiles (0 = no limit)", _os.MaxProfileTypes.ToString(CultureInfo.InvariantCulture)));
         velden.Add(new Veld("pl", "Must fit on the sheets (all cut pieces)", _os.RespectSheets ? "yes" : "no", Veld.JaNee));
+        // one component at a time: the other members keep their profile
+        var rollen = Naming.Roles(_t);
+        var gekozenStaven = _canvas.AllSelectedMembers().Where(m => _t.Members.Contains(m)).ToList();
+        var bereik = new List<(string Naam, List<Member>? Staven)> { (Lang.T("all members"), null) };
+        if (gekozenStaven.Count > 0) bereik.Add((string.Format(CultureInfo.CurrentCulture, Lang.T("only the {0} selected member(s)"), gekozenStaven.Count), gekozenStaven));
+        foreach (var g in _t.Members.GroupBy(m => rollen.TryGetValue(m, out var rol) ? rol : "").Where(g => Naming.RoleNames.ContainsKey(g.Key)).OrderBy(g => g.Key))
+            bereik.Add((Lang.T("only:") + $" {Lang.T(Naming.RoleNames[g.Key])} ({g.Count()})", g.ToList()));
+        velden.Insert(0, new Veld("deel", "Optimize which members", bereik[0].Naam, bereik.Select(b => b.Naam).ToArray()));
+        var opWat = new[] { Lang.T("lowest mass"), Lang.T("lowest cost") };
+        velden.Add(new Veld("doel", "Choose the profiles on", opWat[_os.Costs is null ? 0 : 1], opWat));
+        velden.Add(new Veld("stab", "Make the whole truss stable automatically", _stabielAuto ? "yes" : "no", Veld.JaNee));
         velden.Add(new Veld("grp", "Same profile for", Lang.T(GroepNamen[(int)_os.Groups]), GroepNamen.Select(Lang.T).ToArray()));
         var r = InvoerVenster.Vraag(this, "Optimize: lightest profile per member", velden,
             string.Format(CultureInfo.CurrentCulture, Lang.T("Every member gets the lightest profile that carries its force × safety factor {0:0.##} (yielding, net section, buckling, torsional buckling, local buckling, joint eccentricity, bolts). Steel and aluminium are compared per member, the analysis is repeated with the new stiffness and self-weight until nothing changes, and members move to the other metal if a sheet is full."), _as.SafetyFactor) +
@@ -128,6 +139,8 @@ public partial class MainWindow
             _os.MaxUtil = InvoerVenster.Getal(r["umax"]);
             _os.MaxProfileTypes = Math.Max(0, (int)InvoerVenster.Getal(r["types"]));
             _os.RespectSheets = r["pl"] == "yes";
+            _os.Costs = r["doel"] == opWat[1] ? AppSettings.Current.Costs.Clone() : null;
+            _stabielAuto = r["stab"] == "yes";
             _os.Groups = (MemberGroups)Math.Max(0, Array.FindIndex(GroepNamen, g => Lang.T(g) == r["grp"]));
         }
         catch (FormatException) { Dlg.Show(this, "Enter valid numbers.", "Optimize", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
@@ -139,6 +152,7 @@ public partial class MainWindow
         var model = _t.Clone();
         var a = _as.Clone();
         var o = _os.Clone();
+        o.OnlyMembers = bereik.FirstOrDefault(b => b.Naam == r["deel"]).Staven;
         var mat = _mat;
         Cursor = Cursors.Wait;
         _status.Text = "Optimizing ...";
@@ -217,6 +231,7 @@ public partial class MainWindow
         finally { Cursor = null; }
         if (st.Ok) return res;
 
+        if (_stabielAuto) return await Verstijf(res, mat, a, o, joints);
         string waarom = st.AlphaCr <= 1.0
             ? string.Format(CultureInfo.CurrentCulture, Lang.T("the truss buckles as a whole before the design load is reached (αcr = {0:0.00}, it must be above 1)"), st.AlphaCr)
             : string.Format(CultureInfo.CurrentCulture, Lang.T("the second-order check with the sway imperfection reaches {0:0} % (αcr = {1:0.00})"), st.MaxUtil * 100, st.AlphaCr);
@@ -225,12 +240,20 @@ public partial class MainWindow
             Lang.T("Make the members that take part in the buckling mode stiffer automatically? The design gets a little heavier. With No you keep the lightest design and can look at it in Analysis > Stability."),
             Lang.T("Stability after Optimize"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (antwoord != MessageBoxResult.Yes) { _status.Text = Lang.T("Optimized, but the stability check does not pass (see Analysis > Stability)"); return res; }
+        return await Verstijf(res, mat, a, o, joints);
+    }
 
+    /// <summary>F6 setting: make the truss stable without asking first.</summary>
+    bool _stabielAuto = true;
+
+    /// <summary>Stiffer profiles until the stability check passes, then as light as that check allows (Optimizer.Stabilize).</summary>
+    async Task<OptimizerResult> Verstijf(OptimizerResult res, Materiaal mat, AnalysisSettings a, OptimizerSettings o, VakwerkFBD.Core.Solver.JointType joints)
+    {
         Cursor = Cursors.Wait;
         _status.Text = Lang.T("Making the design stiffer ...");
         try
         {
-            var (nieuw, st2, n) = await Task.Run(() => Optimizer.Stabilize(res, mat, a, o, joints));
+            var (nieuw, st2, n) = await Task.Run(() => Optimizer.Stabilize(res, mat, a, o, joints, trimRuns: 12));
             _stabMelding = st2.Ok
                 ? string.Format(CultureInfo.CurrentCulture, Lang.T("Stiffened: {0} profile change(s), +{1:0} g; stability check passes (αcr = {2:0.00})"), n, ((nieuw.Design?.TotalMass ?? 0) - (res.Design?.TotalMass ?? 0)) * 1000, st2.AlphaCr)
                 : string.Format(CultureInfo.CurrentCulture, Lang.T("Stiffened: {0} profile change(s), +{1:0} g; the stability check still does not pass (αcr = {2:0.00}): change the geometry or add bracing"), n, ((nieuw.Design?.TotalMass ?? 0) - (res.Design?.TotalMass ?? 0)) * 1000, st2.AlphaCr);

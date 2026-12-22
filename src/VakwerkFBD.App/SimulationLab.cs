@@ -76,6 +76,7 @@ public class SimulationLab : Window
     {
         Owner = owner;
         _eigen = eigen;
+        _gevallen = eigen is null ? null : LoadSet.Of(eigen);
         _as = a.Clone();
         _os = o.Clone();
         Title = "Simulation lab";
@@ -175,6 +176,35 @@ public class SimulationLab : Window
     GeneratedDesign? _getoond;
     bool _bezigGen;
 
+    // load cases (snow, wind ...) for every design of the lab, besides the test load
+    LoadSet? _gevallen;
+    readonly TextBlock _gevallenTekst = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Foreground = Stijl.TekstZacht, Margin = new Thickness(0, 2, 0, 4) };
+
+    void GevallenTekst() => _gevallenTekst.Text = _gevallen is { HasCases: true } s
+        ? string.Format(CultureInfo.CurrentCulture, Lang.T("{0} load case(s): every design is also sized for their combinations (nodal loads only in your own design). This takes longer."), s.Cases.Count)
+        : Lang.T("No load cases: only the test load.");
+
+    void BewerkGevallen()
+    {
+        var t = _model.Clone();
+        if (_gevallen is not null) LoadSet.Store(t, _gevallen);
+        new LoadCasesWindow(this, t, Optimizer.Steel, _as, _os.Sheets, set =>
+        {
+            _gevallen = set;
+            GevallenTekst();
+            ZetGevallen();
+        }, (_, _) => { }).ShowDialog();
+    }
+
+    /// <summary>Puts the load cases of the lab on the shown model (nodal loads only on your own design: the node names of other designs differ).</summary>
+    void ZetGevallen()
+    {
+        if (_gevallen is null) return;
+        var s = _gevallen.Clone();
+        if (_project.SelectedItem as string != Eigen) foreach (var c in s.Cases) c.Nodal.Clear();
+        LoadSet.Store(_model, s);
+    }
+
     void MaakGenKaart()
     {
         var sp = new StackPanel();
@@ -240,6 +270,7 @@ public class SimulationLab : Window
         bool score = OpScore;
         var prijzen = OpKosten ? AppSettings.Current.Costs.Clone() : null;
         var benen = Benen;
+        var gevallen = _gevallen?.Clone();
         _stop = new CancellationTokenSource();
         var ct = _stop.Token;
         _punten.Clear();
@@ -278,7 +309,7 @@ public class SimulationLab : Window
             if (p.NewBest && p.Best is not null) _besteLijn.Add((p.Done, p.Best.Mass));
         });
         List<GeneratedDesign> res;
-        try { res = await Task.Run(() => DesignGenerator.Run(e, Optimizer.Steel, a, o, niveau, ct, voortgang, drie, drie ? torsie : 0, score, benen, prijzen)); }
+        try { res = await Task.Run(() => DesignGenerator.Run(e, Optimizer.Steel, a, o, niveau, ct, voortgang, drie, drie ? torsie : 0, score, benen, prijzen, gevallen)); }
         catch (Exception ex) when (ex is InvalidOperationException or OperationCanceledException) { res = _geldig.OrderBy(x => x.Rank(score)).ToList(); }
         await Task.Delay(300);                 // let the last progress reports arrive
         _genKlok.Stop();
@@ -526,6 +557,9 @@ public class SimulationLab : Window
         sp.Children.Add(Rij("Test load [kg]", _kg));
         sp.Children.Add(Rij("Safety factor", _sf));
         sp.Children.Add(MaakTorsie());
+        sp.Children.Add(Stijl.Knop(Stijl.IInstel, "Load cases...", "Snow, wind, crop and other loads that every design must carry besides the test load", BewerkGevallen, groot: false));
+        sp.Children.Add(_gevallenTekst);
+        GevallenTekst();
         MaakPlaten(sp);
 
         sp.Children.Add(Stijl.Sectie("Test one profile for all members"));
@@ -662,6 +696,7 @@ public class SimulationLab : Window
             _as.SafetyFactor = Math.Max(1, InvoerVenster.Getal(_sf.Text));
             _os.Thickness = InvoerVenster.Getal(_t.Text);
             ZetLast(InvoerVenster.Getal(_kg.Text));
+            ZetGevallen();
             return true;
         }
         catch (FormatException)

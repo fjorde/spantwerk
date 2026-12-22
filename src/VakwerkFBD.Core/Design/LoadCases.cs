@@ -31,6 +31,33 @@ public class LoadCase
     /// <summary>Line load [kN/m] for the distribution (snow: s × width; wind: w × width, + = pressure; crop: kg/m × g / 1000).</summary>
     [JsonPropertyName("q")] public double Q { get; set; }
 
+    /// <summary>The nodal loads as text, e.g. "T3: 0; -0.5" (x; y in 2D, x; y; z in 3D) with a space and a slash between nodes: "T3: 0; -0.5 / T4: 1; 0".</summary>
+    public string NodalText(int dim) => string.Join(" / ", Nodal.Select(kv => kv.Key + ": " +
+        string.Join("; ", Enumerable.Range(0, dim).Select(i => kv.Value.ElementAtOrDefault(i).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)))));
+
+    /// <summary>Reads <see cref="NodalText"/>. One number per node is a load straight down (0.5 = 0.5 kN down). Decimal point or comma.
+    /// Throws FormatException with the part that cannot be read, or the node that does not exist.</summary>
+    public static Dictionary<string, double[]> ParseNodal(string text, Truss t)
+    {
+        var uit = new Dictionary<string, double[]>();
+        foreach (var deel in (text ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            int k = deel.LastIndexOf(':');
+            if (k <= 0) throw new FormatException(deel);
+            string n = deel[..k].Trim();
+            if (!t.HasNode(n)) throw new FormatException(n);
+            var w = deel[(k + 1)..].Split(';', StringSplitOptions.TrimEntries).Select(x =>
+                double.TryParse(x.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && double.IsFinite(v)
+                    ? v : throw new FormatException(deel)).ToArray();
+            var f = new double[3];
+            if (w.Length == 1) f[t.Dim == 3 ? 2 : 1] = -w[0];
+            else if (w.Length == t.Dim) w.CopyTo(f, 0);
+            else throw new FormatException(deel);
+            uit[n] = uit.TryGetValue(n, out var oud) ? oud.Zip(f, (a, b) => a + b).ToArray() : f;
+        }
+        return uit;
+    }
+
     public LoadCase Clone() => new()
     {
         Name = Name, Kind = Kind, Distribution = Distribution, Q = Q,
@@ -95,6 +122,32 @@ public class LoadSet
         if (s is null) { t.Extra?.Remove(Key); return; }
         t.Extra ??= new JsonObject();
         t.Extra[Key] = JsonSerializer.SerializeToNode(s, Opts);
+    }
+
+    /// <summary>Partial factors to start from. EN 13031-1:2019 has no fixed factors of its own any more: it refers to EN 1990 and the
+    /// national annex, with an importance factor K_FI for the consequence class. Netherlands CC1 (K_FI = 0.9): γG 1.2 (eq. 6.10a) and
+    /// γQ 1.35; using 1.2 together with the full variable load is on the safe side of the pair 6.10a / 6.10b.</summary>
+    public static readonly (string Name, double G, double GFav, double Q)[] FactorPresets =
+    {
+        ("EN 1990 (building, CC2)", 1.35, 1.0, 1.5),
+        ("Greenhouse, Netherlands (CC1)", 1.2, 0.9, 1.35),
+    };
+
+    /// <summary>Factor from the 50-year snow load to one with a return period of <paramref name="years"/> (EN 1991-1-3 annex D,
+    /// Gumbel). V = coefficient of variation of the yearly maximum.</summary>
+    public static double SnowReturn(double years, double v = 0.8)
+    {
+        double p = 1 / Math.Max(years, 1.0001);
+        double S(double q) => 1 - v * Math.Sqrt(6) / Math.PI * (Math.Log(-Math.Log(1 - q)) + 0.57722);
+        return S(p) / S(0.02);
+    }
+
+    /// <summary>Factor from the 50-year wind pressure to one with a return period of <paramref name="years"/>: c_prob² of
+    /// EN 1991-1-4 eq. 4.2 (K = 0.2, n = 0.5).</summary>
+    public static double WindReturn(double years, double k = 0.2)
+    {
+        double p = 1 / Math.Max(years, 1.0001);
+        return (1 - k * Math.Log(-Math.Log(1 - p))) / (1 - k * Math.Log(-Math.Log(0.98)));
     }
 
     double Psi(LoadKind k) => Psi0.TryGetValue(k, out var v) ? v : 0.7;
@@ -257,7 +310,7 @@ public class LoadSet
 
     /// <summary>Nodal loads [kN] of one case: its nodal loads plus its distributed load lumped to the chord nodes (half of each
     /// member to each end).</summary>
-    public static Dictionary<string, Vec3> NodalLoads(Truss t, LoadCase c)
+    public static Dictionary<string, Vec3> NodalLoads(Truss t, LoadCase c, Member? only = null)
     {
         var uit = new Dictionary<string, Vec3>();
         void Add(string n, Vec3 f) => uit[n] = (uit.TryGetValue(n, out var v) ? v : Vec3.Zero) + f;
@@ -266,7 +319,7 @@ public class LoadSet
         if (c.Distribution is Distribution.None or Distribution.MovingBottom or Distribution.MovingTop || c.Kind == LoadKind.Seismic || Math.Abs(c.Q) < 1e-12) return uit;
         int op = Op(t);
         Vec3 Omlaag(double kN) => op == 2 ? new Vec3(0, 0, -kN) : new Vec3(0, -kN, 0);
-        foreach (var m in Outline(t, c.Distribution != Distribution.BottomVertical))
+        foreach (var m in only is Member een ? new List<Member> { een } : Outline(t, c.Distribution != Distribution.BottomVertical))
         {
             var (xa, ha) = XH(t, m.A);
             var (xb, hb) = XH(t, m.B);
@@ -288,6 +341,43 @@ public class LoadSet
             }
         }
         return uit;
+    }
+
+    /// <summary>The distributed loads of a combination as line loads on the members [kN per metre of member length], for the frame
+    /// analysis (there they bend the chord between its nodes); they add up to the same total as <see cref="NodalLoads"/>.</summary>
+    public static Dictionary<Member, Vec3> LineLoads(Truss t, Combination c)
+    {
+        var uit = new Dictionary<Member, Vec3>();
+        foreach (var (lc, f) in c.Terms)
+        {
+            if (!IsLine(lc)) continue;
+            var zonder = lc.Clone();
+            zonder.Nodal.Clear();
+            foreach (var m in Outline(t, lc.Distribution != Distribution.BottomVertical))
+            {
+                var los = NodalLoads(t, zonder, m);                       // half of the member's load at each end
+                double L = t.Length(m);
+                if (L > 1e-9) uit[m] = (uit.TryGetValue(m, out var v) ? v : Vec3.Zero) + los.Values.Aggregate(Vec3.Zero, (a, b) => a + b) * (f / L);
+            }
+        }
+        return uit;
+    }
+
+    static bool IsLine(LoadCase c) => c.Kind != LoadKind.Seismic && Math.Abs(c.Q) > 1e-12
+                                      && c.Distribution is Distribution.TopVertical or Distribution.TopNormal or Distribution.BottomVertical;
+
+    /// <summary>The model with only the nodal part of a combination (the rest is in <see cref="LineLoads"/>).</summary>
+    public static Truss NodalOnly(Truss t, Combination c)
+    {
+        if (c.Booklet) return t;
+        var terms = c.Terms.Select(x =>
+        {
+            if (!IsLine(x.Case)) return x;
+            var k = x.Case.Clone();
+            k.Distribution = Distribution.None;
+            return (k, x.Factor);
+        }).ToList();
+        return Loaded(t, c with { Terms = terms });
     }
 
     /// <summary>The model loaded with one combination (the booklet combination keeps the model's own test load).</summary>

@@ -40,8 +40,28 @@ public class InvoerVenster : Window
             var v = velden[i];
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var lab = new TextBlock { Text = v.Label, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 12, 4), MaxWidth = 300, TextWrapping = TextWrapping.Wrap };
-            Grid.SetRow(lab, i);
-            grid.Children.Add(lab);
+            var hulp = Hulp.Voor(v.Label);
+            FrameworkElement links = lab;
+            if (hulp is not null)
+            {
+                // a small question mark: point at it (or at the field) for what the value means
+                var vraag = new Border
+                {
+                    Child = new TextBlock { Text = "?", FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = Stijl.Accent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+                    Width = 16, Height = 16, CornerRadius = new CornerRadius(8), BorderBrush = Stijl.Accent, BorderThickness = new Thickness(1), Background = Stijl.Paneel,
+                    Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, Cursor = System.Windows.Input.Cursors.Help, ToolTip = Tip(hulp),
+                };
+                ToolTipService.SetInitialShowDelay(vraag, 100);
+                ToolTipService.SetShowDuration(vraag, 60000);
+                lab.Margin = new Thickness(0, 4, 6, 4);
+                var rij = new DockPanel();
+                DockPanel.SetDock(vraag, Dock.Right);
+                rij.Children.Add(vraag);
+                rij.Children.Add(lab);
+                links = rij;
+            }
+            Grid.SetRow(links, i);
+            grid.Children.Add(links);
             Control c;
             if (v.Keuzes == Veld.JaNee)
                 c = new CheckBox { IsChecked = v.Default == "yes", Margin = new Thickness(0, 5, 0, 5), VerticalAlignment = VerticalAlignment.Center };
@@ -52,6 +72,11 @@ public class InvoerVenster : Window
                 c = cb;
             }
             else c = new TextBox { Text = v.Default, Margin = new Thickness(0, 3, 0, 3) };
+            if (hulp is not null)
+            {
+                c.ToolTip = Tip(hulp);
+                ToolTipService.SetShowDuration(c, 60000);
+            }
             Grid.SetRow(c, i);
             Grid.SetColumn(c, 1);
             grid.Children.Add(c);
@@ -80,6 +105,8 @@ public class InvoerVenster : Window
         Content = buiten;
         Loaded += (_, _) => { if (_inv.Count > 0) _inv.Values.First().Focus(); };
     }
+
+    static ToolTip Tip(string tekst) => new() { Content = new TextBlock { Text = tekst, TextWrapping = TextWrapping.Wrap, MaxWidth = 360 } };
 
     public static Dictionary<string, string>? Vraag(Window? owner, string titel, IReadOnlyList<Veld> velden, string? uitleg = null)
     {
