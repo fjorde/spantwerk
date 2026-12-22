@@ -82,7 +82,7 @@ public sealed class CheckWindow : Window
     static string Getal(double v) => double.IsInfinity(v) ? "∞" : Math.Abs(v) >= 100 ? v.ToString("0.0", CultureInfo.CurrentCulture) : v.ToString("0.00", CultureInfo.CurrentCulture);
 
     static Rij RijVan(CheckRow r) => new(Lang.T(r.Group), Lang.T(r.Item), Naam(r), Getal(Math.Abs(r.Demand)), Getal(r.Capacity), r.Unit,
-                                         r.Util >= 9.99 ? "> 999 %" : $"{r.Util * 100:0} %", r.Rule, string.Join(" ", r.Notes.Select(Lang.T)), Kleur(r.Util), r.Util);
+                                         r.Util >= 9.99 ? "> 999 %" : $"{r.Util * 100:0} %", Lang.T(r.Rule), string.Join(" ", r.Notes.Select(Lang.T)), Kleur(r.Util), r.Util);
 
     /// <summary>Name of a check; the member check gives its governing failure mode (as in the profile table).</summary>
     static string Naam(CheckRow r) => r.Group == CheckReport.Member ? Tr.Governing(r.Check) : Lang.T(r.Check);
@@ -227,7 +227,7 @@ public sealed class CheckWindow : Window
         var sb = new StringBuilder();
         sb.AppendLine(string.Join("\t", Lang.T("Group"), Lang.T("Item"), Lang.T("Check"), Lang.T("Design value"), Lang.T("Resistance"), Lang.T("Unit"), Lang.T("Use"), Lang.T("Rule")));
         foreach (var x in _r.Rows.OrderByDescending(x => x.Util))
-            sb.AppendLine(string.Join("\t", Lang.T(x.Group), Lang.T(x.Item), Naam(x), Getal(Math.Abs(x.Demand)), Getal(x.Capacity), x.Unit, $"{x.Util * 100:0} %", x.Rule));
+            sb.AppendLine(string.Join("\t", Lang.T(x.Group), Lang.T(x.Item), Naam(x), Getal(Math.Abs(x.Demand)), Getal(x.Capacity), x.Unit, $"{x.Util * 100:0} %", Lang.T(x.Rule)));
         try { Clipboard.SetText(sb.ToString()); _maatgevend.Text += "  ·  " + Lang.T("table copied"); }
         catch (System.Runtime.InteropServices.COMException) { }
     }

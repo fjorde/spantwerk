@@ -96,7 +96,7 @@ public class SimulationLab : Window
         var gv = new GridView();
         foreach (var (k, p, w) in new[] { ("#", "Nr", 30.0), ("Design", "Ontwerp", 170.0), ("Profile", "Profiel", 110.0), ("Metal", "Metaal", 66.0), ("Mass", "Massa", 60.0), ("Stability", "Stab", 118.0),
                                           ("Fails at", "Bezwijk", 64.0), ("Eff.", "Efficientie", 48.0), ("Util.", "Benut", 48.0), ("Defl.", "Doorbuiging", 58.0) })
-            gv.Columns.Add(new GridViewColumn { Header = k, DisplayMemberBinding = new Binding(p), Width = w });
+            gv.Columns.Add(new GridViewColumn { Header = k, DisplayMemberBinding = new Binding(p) { Converter = Lang.Vertaler }, Width = w });
         var f = new FrameworkElementFactory(typeof(TextBlock));
         f.SetBinding(TextBlock.TextProperty, new Binding("Oordeel"));
         f.SetBinding(TextBlock.ForegroundProperty, new Binding("Kleur"));
@@ -164,7 +164,7 @@ public class SimulationLab : Window
     readonly TextBlock _aantal = new() { Foreground = Stijl.TekstZacht, FontSize = 11.5, Margin = new Thickness(0, 0, 0, 4), TextWrapping = TextWrapping.Wrap };
     readonly Border _genKaart = new() { Visibility = Visibility.Collapsed };
     readonly ProgressBar _bar = new() { Height = 10, Minimum = 0, Maximum = 1, Margin = new Thickness(0, 6, 0, 6) };
-    readonly TextBlock _genTitel = new() { FontWeight = FontWeights.SemiBold, FontSize = 14 };
+    readonly TextBlock _genTitel = new() { FontWeight = FontWeights.SemiBold, FontSize = 14, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _genTekst = new() { Foreground = Stijl.TekstZacht, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _genBeste = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
     readonly Canvas _grafiek = new() { Height = 110, ClipToBounds = true, Background = Kleuren.B("#f7f9fc"), Margin = new Thickness(0, 6, 0, 0) };
@@ -172,6 +172,8 @@ public class SimulationLab : Window
     readonly List<(int nr, double massa)> _punten = new();
     readonly List<(int nr, double massa)> _besteLijn = new();
     readonly List<GeneratedDesign> _geldig = new();
+    /// <summary>Results of the stability check of the last search, by design index: kept when the ranking changes.</summary>
+    readonly Dictionary<int, (string tekst, bool ok, bool versterkt)> _stab = new();
     GeneratorProgress? _laatste;
     GeneratedDesign? _getoond;
     bool _bezigGen;
@@ -276,6 +278,7 @@ public class SimulationLab : Window
         _punten.Clear();
         _besteLijn.Clear();
         _geldig.Clear();
+        _stab.Clear();
         _laatste = null;
         _getoond = null;
         _bezigGen = true;
@@ -412,17 +415,21 @@ public class SimulationLab : Window
             var g = lijst[i];
             bool anders = uit[i]?.changes > 0;
             var basis = robuusteRijen is not null && i < robuusteRijen.Count && !anders ? robuusteRijen[i]
-                : RijVan(0, $"{g.Pattern}, {g.Shape} · {g.Description}" + (anders ? " · " + Lang.T("strengthened for stability") : ""), g.Model, g.Design!, Dikte(g.Result));
+                : RijVan(0, $"{g.Pattern}, {g.Shape} · {g.Description}" + (anders ? " · " + Lang.T("strengthened for stability") : "") + Prijs(g), g.Model, g.Design!, Dikte(g.Result));
             rijen.Add(basis with { Nr = $"{nr++}", Stab = Tekst(i) });
+            // kept for another choice of ranking, with the strengthened design in place of the first one
+            _stab[g.Index] = (Tekst(i), uit[i]?.ok == true, anders);
+            int plek = _geldig.FindIndex(x => x.Index == g.Index);
+            if (anders && plek >= 0) _geldig[plek] = g;
         }
-        foreach (var g in res.Skip(top)) rijen.Add(RijVan(nr++, $"{g.Pattern}, {g.Shape} · {g.Description}", g.Model, g.Design!, Dikte(g.Result)) with { Stab = Lang.T("not checked") });
+        foreach (var g in res.Skip(top)) rijen.Add(RijVan(nr++, $"{g.Pattern}, {g.Shape} · {g.Description}" + Prijs(g), g.Model, g.Design!, Dikte(g.Result)) with { Stab = Lang.T("not checked") });
         _lijst.ItemsSource = rijen;
         _genTitel.Text = $"{Lang.T("Done")}: {res.Count} {naam} " + Lang.T("designs carry the load") + $"; {goed} / {top} " + Lang.T("of the best also pass bending and stability (semi-rigid joints, second order)") +
                           (versterkt > 0 ? $"; {versterkt} " + Lang.T("of them after stiffer profiles where needed") : "");
         if (goed == 0)
             _genBeste.Text = Lang.T("None of the best designs passes bending and stability, even with stiffer profiles where needed. Choose Bending reserve (for example 15 %) and generate again, or try more panels or tower legs.");
         else if (uit[volgorde[0]]?.changes > 0 && lijst[volgorde[0]].Design is DesignResult d0)
-            _genBeste.Text = $"{Lang.T("Lightest design that passes bending and stability")}: {d0.TotalMass * 1000:0} g  ·  {lijst[volgorde[0]].Pattern}, {lijst[volgorde[0]].Shape}, {lijst[volgorde[0]].Description}";
+            _genBeste.Text = $"{Lang.T(lijst[volgorde[0]].Cost is not null ? "Cheapest design that passes bending and stability" : "Lightest design that passes bending and stability")}: {d0.TotalMass * 1000:0} g  ·  {lijst[volgorde[0]].Pattern}, {lijst[volgorde[0]].Shape}, {lijst[volgorde[0]].Description}";
         return volgorde.Select(i => lijst[i]).Concat(res.Skip(top)).ToList();
     }
 
@@ -451,31 +458,41 @@ public class SimulationLab : Window
         string T(TimeSpan t) => t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
         _genTekst.Text = $"{p.Done} / {p.Total} designs tested  ·  {p.Valid} carry the load  ·  {T(p.Elapsed)} elapsed" +
                          (einde || p.Done >= p.Total ? "" : $"  ·  about {T(p.Remaining)} left") + $"  ·  {Environment.ProcessorCount} cores";
-        if (p.Best is GeneratedDesign b && b.Design is DesignResult d)
+        // ranking: the 30 best valid designs; designs that failed the stability check go last, as in the list right after the search
+        var top = _geldig.OrderBy(x => _stab.TryGetValue(x.Index, out var s) && !s.ok ? 1 : 0).ThenBy(x => x.Rank(OpScore)).ThenBy(x => x.Mass).Take(30).ToList();
+        var beste = einde ? top.FirstOrDefault() ?? p.Best : p.Best;       // after another choice of ranking the best design changes too
+        if (beste is GeneratedDesign b && b.Design is DesignResult d)
         {
             double staal = d.Members.Where(m => m.Material is { IsAlu: false }).Sum(m => m.Mass);
             double alu = d.Members.Where(m => m.Material is { IsAlu: true }).Sum(m => m.Mass);
-            _genBeste.Text = $"{(b.Cost is not null ? "Cheapest so far" : OpScore ? "Best score so far" : "Lightest so far")}: {d.TotalMass * 1000:0} g  (steel {staal * 1000:0} g, aluminium {alu * 1000:0} g, joints {d.ConnectionMass * 1000:0} g)  ·  " +
+            _genBeste.Text = $"{BesteTot(b)}: {d.TotalMass * 1000:0} g  (steel {staal * 1000:0} g, aluminium {alu * 1000:0} g, joints {d.ConnectionMass * 1000:0} g)  ·  " +
                              $"fails at {d.FailureLoadKg:0} kg  ·  efficiency {d.Efficiency:0}×  ·  {b.Pattern}, {b.Shape}, {b.Description}" + Prijs(b) + Acr(b.AlphaCrGlobal) +
                              (b.Result.SteelThickness > 0 || b.Result.AluThickness > 0 ? $"  ·  sheets: {Dikte(b.Result)}" : "");
         }
         else _genBeste.Text = p.Done > 0 ? "No design carries the load yet ..." : "";
-        // ranking: the 30 lightest valid designs
-        var top = _geldig.OrderBy(x => x.Rank(OpScore)).ThenBy(x => x.Mass).Take(30).ToList();
         int nr = 1;
-        _lijst.ItemsSource = top.Select(g => RijVan(nr++, $"{g.Pattern}, {g.Shape} · {g.Description}" + Prijs(g) + Acr(g.AlphaCrGlobal), g.Model, g.Design!, Dikte(g.Result))).ToList();
+        _lijst.ItemsSource = top.Select(g =>
+        {
+            bool getoetst = _stab.TryGetValue(g.Index, out var s);
+            string extra = getoetst ? (s.versterkt ? " · " + Lang.T("strengthened for stability") : "") + Prijs(g) : Prijs(g) + Acr(g.AlphaCrGlobal);
+            return RijVan(nr++, $"{g.Pattern}, {g.Shape} · {g.Description}" + extra, g.Model, g.Design!, Dikte(g.Result))
+                with { Stab = getoetst ? s.tekst : _stab.Count > 0 ? Lang.T("not checked") : "" };
+        }).ToList();
         // drawing: the design being tested (live) or the best one
-        var toon = einde ? p.Best : _live.IsChecked == true ? p.Latest : p.Best;
+        var toon = einde ? beste : _live.IsChecked == true ? p.Latest : p.Best;
         if (toon is not null && toon != _getoond && toon.Design is not null)
         {
             _getoond = toon;
-            ToonSnel(toon, toon == p.Best ? "Lightest so far" : $"Testing design {toon.Index}");
+            ToonSnel(toon, toon == beste ? BesteTot(toon) : $"Testing design {toon.Index}");
         }
         TekenGrafiek();
     }
 
     /// <summary>Global buckling factor of the whole design, when the generator calculated it (above 1 = stable, higher is stiffer).</summary>
     static string Acr(double? a) => a is double v ? (double.IsPositiveInfinity(v) ? "  ·  αcr > 1000" : $"  ·  αcr {v:0.0}") : "";
+
+    /// <summary>Heading for the best design, named after the ranking.</summary>
+    string BesteTot(GeneratedDesign g) => g.Cost is not null ? "Cheapest so far" : OpScore ? "Best score so far" : "Lightest so far";
 
     /// <summary>Estimated cost, when the designs are ranked by cost.</summary>
     static string Prijs(GeneratedDesign g) => g.Cost is double c && c < double.MaxValue ? $"  ·  € {c:0.00}" : "";
@@ -566,6 +583,7 @@ public class SimulationLab : Window
         _vorm.ItemsSource = Vormen.Select(Tr.ShapeLong).ToList();
         _vorm.SelectedIndex = 2;
         _metaal.ItemsSource = new[] { "Steel (DC01)", "Aluminium (1050A)" };
+        Lang.Items(_metaal);
         _metaal.SelectedIndex = 0;
         sp.Children.Add(Rij("Shape", _vorm));
         sp.Children.Add(Rij("Metal", _metaal));
@@ -632,6 +650,7 @@ public class SimulationLab : Window
 
         sp.Children.Add(Stijl.Sectie("View"));
         _kleur.ItemsSource = new[] { "Utilisation", "Force", "Material", "Plain" };
+        Lang.Items(_kleur);
         _kleur.SelectedIndex = 0;
         _kleur.SelectionChanged += (_, _) => { if (Enum.TryParse<ColorMode>(_kleur.SelectedItem as string, out var m)) { _canvas.ColorBy = _view3d.ColorBy = m; _canvas.InvalidateVisual(); Ververs3D(); } };
         sp.Children.Add(Rij("Colour by", _kleur));
@@ -655,7 +674,8 @@ public class SimulationLab : Window
         var g = new Grid { Margin = new Thickness(0, 2, 0, 2) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(104) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.Children.Add(new TextBlock { Text = label, Foreground = Stijl.TekstZacht, VerticalAlignment = VerticalAlignment.Center });
+        g.Children.Add(new TextBlock { Text = label, Foreground = Stijl.TekstZacht, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 6, 0) });
+        c.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(c, 1);
         g.Children.Add(c);
         return g;
@@ -674,6 +694,7 @@ public class SimulationLab : Window
     void Bezig(bool aan, string tekst = "")
     {
         foreach (var b in _knoppen) b.IsEnabled = !aan;
+        _rang.IsEnabled = !aan;                 // the ranking belongs to the running search or check
         Cursor = aan ? Cursors.AppStarting : null;
         _voortgang.Text = tekst;
     }
@@ -933,6 +954,7 @@ public class SimulationLab : Window
         _platen.ItemsSource = SheetPresets.Names;
         _staalDikte.ItemsSource = PlaatOpties.StaalKeuzes;
         _aluDikte.ItemsSource = PlaatOpties.AluKeuzes;
+        foreach (var cb in new[] { _platen, _staalDikte, _aluDikte }) Lang.Items(cb);     // shown in the chosen language, the values stay English
         sp.Children.Add(Rij("Sheets", _platen));
         sp.Children.Add(Rij("Steel DC01", _staalDikte));
         sp.Children.Add(Rij("Aluminium", _aluDikte));
@@ -984,14 +1006,14 @@ public class SimulationLab : Window
         {
             var (L, W, aantal) = _os.Sheets.For(alu);
             double opp = n.Area(alu);
-            if (opp <= 0) return $"{(alu ? "aluminium" : "steel")} not used";
-            return $"{(alu ? "aluminium" : "steel")} {opp / (L * W * Math.Max(aantal, 1)) * 100:0} % of {aantal} sheet{(aantal == 1 ? "" : "s")}";
+            if (opp <= 0) return Lang.T(alu ? "aluminium not used" : "steel not used");
+            return Lang.T($"{(alu ? "aluminium" : "steel")} {opp / (L * W * Math.Max(aantal, 1)) * 100:0} % of {aantal} sheet{(aantal == 1 ? "" : "s")}");
         }
         bool past = n.Fits;
-        tb.Inlines.Add(new System.Windows.Documents.Run(past ? "✔ Fits on the sheets: " : "✖ Does NOT fit on the sheets: ")
+        tb.Inlines.Add(new System.Windows.Documents.Run((past ? "✔ " : "✖ ") + Lang.T(past ? "Fits on the sheets" : "Does NOT fit on the sheets") + ": ")
                        { FontWeight = FontWeights.SemiBold, Foreground = past ? Stijl.Goed : Stijl.Fout });
         tb.Inlines.Add(new System.Windows.Documents.Run($"{Deel(false)}, {Deel(true)}" +
-                       (past ? "" : $" ({n.Sheets.Count(x => x.Extra)} extra sheet(s) needed)") + (_as.Connections.GussetPlates ? "  (strips and gusset plates)" : "  (strips; members bolted directly)")) { Foreground = Stijl.TekstZacht });
+                       (past ? "" : " " + Lang.T($"({n.Sheets.Count(x => x.Extra)} extra sheet(s) needed)")) + "  " + Lang.T(_as.Connections.GussetPlates ? "(strips and gusset plates)" : "(strips; members bolted directly)")) { Foreground = Stijl.TekstZacht });
         return tb;
     }
 

@@ -54,15 +54,16 @@ public partial class MainWindow
         try { k = CostEstimate.Run(_t, _mat, _as, p, _os.Sheets); }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { Dlg.Show(this, ex.Message, Lang.T("Cost estimate"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var ci = CultureInfo.CurrentCulture;
-        string E(double v) => "€ " + v.ToString("0.00", ci);
+        string E(double v) => "€\u00A0" + v.ToString("0.00", ci);            // never a line break between € and the amount
         string tekst = string.Join("\n", new[]
         {
-            string.Format(ci, Lang.T("Material: steel {0:0} g, aluminium {1:0} g"), k.Steel * 1000, k.Aluminium * 1000) + "    " + E(k.Material),
-            string.Format(ci, Lang.T("Workshop: {0} cuts, {1} folds, {2} holes, {3} notches"), k.Cuts, k.Folds, k.Holes, k.Notches) + "    " + E(k.Workshop),
-            string.Format(ci, Lang.T("Bolts: {0} sets"), k.Bolts) + "    " + E(k.BoltsCost),
-            string.Format(ci, Lang.T("Assembly: {0} bolts"), k.Bolts) + "    " + E(k.Assembly),
+            // the amount first: a long description then wraps without losing its amount
+            E(k.Material) + "    " + string.Format(ci, Lang.T("Material: steel {0:0} g, aluminium {1:0} g"), k.Steel * 1000, k.Aluminium * 1000),
+            E(k.Workshop) + "    " + string.Format(ci, Lang.T("Workshop: {0} cuts, {1} folds, {2} holes, {3} notches"), k.Cuts, k.Folds, k.Holes, k.Notches),
+            E(k.BoltsCost) + "    " + string.Format(ci, Lang.T("Bolts: {0} sets"), k.Bolts),
+            E(k.Assembly) + "    " + string.Format(ci, Lang.T("Assembly: {0} bolts"), k.Bolts),
             "",
-            Lang.T("Total") + "    " + E(k.Total),
+            E(k.Total) + "    " + Lang.T("Total"),
         });
         Dlg.Show(this, tekst, Lang.T("Cost estimate"), MessageBoxButton.OK, MessageBoxImage.Information);
         _status.Text = Lang.T("Cost estimate") + ": " + E(k.Total);

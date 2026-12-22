@@ -101,7 +101,7 @@ public sealed class OptimizerResultWindow : Window
                     Padding = new Thickness(7, 2, 7, 3), Margin = new Thickness(0, 0, 5, 5),
                 });
             blok.Children.Add(chips);
-            sp.Children.Add(Blok(string.Format(CultureInfo.CurrentCulture, Lang.T(g.Key.ToAlu ? "{0} member(s) to aluminium" : "{0} member(s) to steel"), g.Count()), blok));
+            sp.Children.Add(Blok(string.Format(CultureInfo.CurrentCulture, Lang.T(g.Count() == 1 ? g.Key.ToAlu ? "1 member to aluminium" : "1 member to steel" : g.Key.ToAlu ? "{0} member(s) to aluminium" : "{0} member(s) to steel"), g.Count()), blok));
         }
 
         // warnings

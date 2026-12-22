@@ -23,22 +23,32 @@ public class InvoerVenster : Window
         WindowStartupLocation = owner is null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner;
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
-        MaxHeight = 820;
+        MaxHeight = Math.Min(820, SystemParameters.WorkArea.Height - 16);        // the buttons stay on a low screen; the fields scroll
         Background = Stijl.Paneel;
         FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
         FontSize = 12.5;
         Stijl.Toepassen(this);
-        var buiten = new StackPanel { Margin = new Thickness(18, 16, 18, 14) };
-        buiten.Children.Add(new TextBlock { Text = titel, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
+        var buiten = new DockPanel { Margin = new Thickness(18, 16, 18, 14) };
+        void Boven(UIElement e) { DockPanel.SetDock(e, Dock.Top); buiten.Children.Add(e); }
+        Boven(new TextBlock { Text = titel, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
         if (!string.IsNullOrWhiteSpace(uitleg))
-            buiten.Children.Add(new TextBlock { Text = uitleg, TextWrapping = TextWrapping.Wrap, MaxWidth = 500, Foreground = Kleuren.TekstZacht, Margin = new Thickness(0, 0, 0, 12) });
+            Boven(new TextBlock { Text = uitleg, TextWrapping = TextWrapping.Wrap, MaxWidth = velden.Count > 14 ? 980 : 500, HorizontalAlignment = HorizontalAlignment.Left, Foreground = Kleuren.TekstZacht, Margin = new Thickness(0, 0, 0, 12) });
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 240, MaxWidth = 460 });   // wide enough for long choices
+        // many fields: two columns side by side, so everything is in view without scrolling
+        int perKolom = velden.Count > 14 ? (velden.Count + 1) / 2 : velden.Count;
+        if (perKolom < velden.Count)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 240, MaxWidth = 460 });
+        }
+        for (int i = 0; i < perKolom; i++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         for (int i = 0; i < velden.Count; i++)
         {
             var v = velden[i];
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            int rijNr = i % perKolom, kolom = i / perKolom * 3;
             var lab = new TextBlock { Text = v.Label, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 12, 4), MaxWidth = 300, TextWrapping = TextWrapping.Wrap };
             var hulp = Hulp.Voor(v.Label);
             FrameworkElement links = lab;
@@ -60,7 +70,8 @@ public class InvoerVenster : Window
                 rij.Children.Add(lab);
                 links = rij;
             }
-            Grid.SetRow(links, i);
+            Grid.SetRow(links, rijNr);
+            Grid.SetColumn(links, kolom);
             grid.Children.Add(links);
             Control c;
             if (v.Keuzes == Veld.JaNee)
@@ -68,6 +79,7 @@ public class InvoerVenster : Window
             else if (v.Keuzes is not null)
             {
                 var cb = new ComboBox { ItemsSource = v.Keuzes, SelectedItem = v.Default, Margin = new Thickness(0, 3, 0, 3) };
+                Lang.Items(cb);                                  // shown translated, the value stays as it is
                 if (cb.SelectedItem is null && v.Keuzes.Length > 0) cb.SelectedIndex = 0;
                 c = cb;
             }
@@ -77,13 +89,13 @@ public class InvoerVenster : Window
                 c.ToolTip = Tip(hulp);
                 ToolTipService.SetShowDuration(c, 60000);
             }
-            Grid.SetRow(c, i);
-            Grid.SetColumn(c, 1);
+            c.VerticalAlignment = VerticalAlignment.Center;           // normal height beside a label of two lines
+            Grid.SetRow(c, rijNr);
+            Grid.SetColumn(c, kolom + 1);
             grid.Children.Add(c);
             _inv[v.Key] = c;
         }
-        var sv = new ScrollViewer { Content = grid, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 600 };
-        buiten.Children.Add(sv);
+        var sv = new ScrollViewer { Content = grid, Padding = new Thickness(0, 0, 6, 0), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 600 };
         var knoppen = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
         var ok = Stijl.Tekstknop("OK", () =>
         {
@@ -101,7 +113,9 @@ public class InvoerVenster : Window
         annuleer.IsCancel = true;
         knoppen.Children.Add(annuleer);
         knoppen.Children.Add(ok);
+        DockPanel.SetDock(knoppen, Dock.Bottom);
         buiten.Children.Add(knoppen);
+        buiten.Children.Add(sv);                                 // last: takes the height that is left
         Content = buiten;
         Loaded += (_, _) => { if (_inv.Count > 0) _inv.Values.First().Focus(); };
     }
