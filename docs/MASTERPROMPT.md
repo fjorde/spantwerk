@@ -160,7 +160,8 @@ optimizer designs for every combination; SLS deflection. Earthquake — DONE: ki
   5 % improvement). The lab's stability round uses it ("+x g", "strengthened for stability"), passing designs first by
   mass. KUBO 3D quick: 8/10 of the lightest pass after +20-75 g (4.1-4.2 kg). Test `Stabilize_strengthens_...`.
   **DONE (4.4):** part of F6 (`Optimizer.Stabilize(trimRuns:)`, `RunStable`): stiffen, then trim back to the lightest profiles that
-  still pass; member groups stay together. Stability is checked for the test load; the load cases are checked in the window.
+  still pass; member groups stay together. With active load cases every
+  strength combination is checked (`StabilityCheck.RunAll`), also in the check overview and the report.
 - **Buckling and deflection made visible (4.2):** `MemberEval.BucklingGoverns` / `Buckles`; Members & profiles tab cards
   Buckling / Deflection at load / Strength (other); in the 2D drawing a dashed red half-sine (buckled shape) beside
   every member that buckles, with a legend line. `Core/Design/DeflectionBreakdown.cs` + `DeflectionWindow`

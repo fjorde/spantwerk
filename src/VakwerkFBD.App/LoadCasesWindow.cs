@@ -127,6 +127,9 @@ public sealed class LoadCasesWindow : Window
             var p = LoadSet.FactorPresets[_factoren.SelectedIndex];
             (_gG.Text, _gGf.Text, _gQ.Text) = (G(p.G), G(p.GFav), G(p.Q));
         };
+        // no preset shown once a factor differs from it
+        void Voorinstelling() => _factoren.SelectedIndex = Array.FindIndex(LoadSet.FactorPresets, p => _gG.Text == G(p.G) && _gGf.Text == G(p.GFav) && _gQ.Text == G(p.Q));
+        foreach (var tb in new[] { _gG, _gGf, _gQ }) tb.LostKeyboardFocus += (_, _) => Voorinstelling();
         links.Children.Add(_factoren);
         links.Children.Add(Rij("γG " + Lang.T("permanent, unfavourable"), _gG));
         links.Children.Add(Rij("γG " + Lang.T("permanent, favourable"), _gGf));

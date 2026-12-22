@@ -183,17 +183,18 @@ public static class CheckReport
         StabilityResult? st = null;
         if (stability is not null && t.Members.Count > StabilityMaxMembers)
             notes.Add($"Stability: not in this overview for {t.Members.Count} members (it takes minutes); run the stability check separately.");
-        else if (stability is JointType jt && t.Loads.Count > 0)
+        else if (stability is JointType jt && (t.Loads.Count > 0 || LoadSet.Of(t) is { HasCases: true }))
         {
             try
             {
-                st = StabilityCheck.Run(t, fallback, a, jt, d.Members.ToDictionary(m => m.Member, m => m.Label));
+                st = StabilityCheck.RunWorst(t, fallback, a, jt, d.Members.ToDictionary(m => m.Member, m => m.Label));
                 rows.Add(new CheckRow(StabilityGroup, "whole truss", "αcr: load factor to elastic buckling", 1.0, st.AlphaCr, "×",
                                       "EN 1993-1-1 5.2.1") { Notes = new[] { st.Classification } });
                 foreach (var sm in st.Members.Where(x => x.HasProfile))
                     rows.Add(new CheckRow(StabilityGroup, sm.Label, sm.UtilSecondOrder is null ? $"buckling, model length ({sm.Governing})"
                                                                      : $"second order N + M ({sm.Governing})", sm.Util, 1.0, "",
                                           sm.UtilSecondOrder is null ? "EN 1993-1-1 6.3.1" : "EN 1993-1-1 5.2.2, 6.3.3"));
+                if (st.Combination != "") notes.Add("Stability: worst load combination: " + st.Combination);
                 if (st.SecondOrderError is string err) notes.Add("Stability: second order did not run: " + err);
             }
             catch (InvalidOperationException ex) { notes.Add("Stability: " + ex.Message); }

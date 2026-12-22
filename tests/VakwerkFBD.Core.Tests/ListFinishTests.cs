@@ -154,4 +154,33 @@ public class ListFinishTests
         double mcr = Math.PI / 3.0 * Math.Sqrt(s.EIz * s.GJ), mel = strip.Iy / 20 * steel.Fy * 1e-6;
         Assert.InRange(FrameCheck.ChiLT(strip, steel, 3.0) * mel / mcr, 0.7, 1.0);
     }
+
+    /// <summary>With load cases the stability step of F6 must cover every combination, not only the test load.</summary>
+    [Fact]
+    public void Stability_step_covers_the_load_combinations()
+    {
+        var a = new AnalysisSettings();
+        var o = new OptimizerSettings { RespectSheets = false };
+        var t = DesignGenerator.Layouts(Requirements.Default("Octatube"), 1, true)[0].Model;
+        LoadSet.Store(t, new LoadSet
+        {
+            Active = true,
+            Cases =
+            {
+                new LoadCase { Name = "snow", Kind = LoadKind.Snow, Distribution = Distribution.TopVertical, Q = 0.4 },
+                new LoadCase { Name = "wind", Kind = LoadKind.Wind, Distribution = Distribution.TopNormal, Q = 0.4 },
+            },
+        });
+        var first = Optimizer.Run(t, Optimizer.Steel, a, o);
+        Assert.True(first.Valid);
+        Assert.True(StabilityCheck.Run(first.Model, Optimizer.Steel, a, JointType.SemiRigid).Ok);   // the test load alone passes
+        var worst = StabilityCheck.RunWorst(first.Model, Optimizer.Steel, a, JointType.SemiRigid);
+        Assert.False(worst.Ok);                                                                     // snow with wind does not
+        Assert.Contains("wind", worst.Combination);
+        var (r, st, n) = Optimizer.Stabilize(first, Optimizer.Steel, a, o, JointType.SemiRigid, trimRuns: 3);
+        Assert.True(n > 0);
+        Assert.True(st.Ok);
+        Assert.True(r.Valid);
+        Assert.True(StabilityCheck.RunAll(r.Model, Optimizer.Steel, a, JointType.SemiRigid).TrueForAll(x => x.Ok));
+    }
 }

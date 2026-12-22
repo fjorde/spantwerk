@@ -22,6 +22,8 @@ public class StabilityResult
     public IReadOnlyDictionary<Member, string>? Labels { get; init; }
     /// <summary>Load factor of the analysed load: the design load = (applied x dynamic + self-weight) x safety factor.</summary>
     public double LoadFactor { get; init; }
+    /// <summary>The load combination analysed ("" = the loads of the model). Its factors are in the loads then.</summary>
+    public string Combination { get; set; } = "";
     public List<StabilityMemberEval> Members { get; } = new();
     public StabilityMemberEval? Critical { get; set; }
     public double MaxUtil { get; set; }
@@ -71,20 +73,40 @@ public static class StabilityCheck
         return StabilitySolver.Buckling(c, o, 12, nsub).AlphaCrGlobal;
     }
 
+    /// <summary>Failing results first, then the unstable ones, the highest utilisation and the lowest αcr.</summary>
+    public static readonly IComparer<StabilityResult> WorstFirst = Comparer<StabilityResult>.Create((x, y) =>
+    {
+        static double U(StabilityResult r) => r.Stable ? r.MaxUtil : double.PositiveInfinity;
+        int c = x.Ok.CompareTo(y.Ok);
+        if (c == 0) c = U(y).CompareTo(U(x));
+        return c != 0 ? c : x.AlphaCr.CompareTo(y.AlphaCr);
+    });
+
     /// <summary>The check for every strength combination of the load cases, worst first
     /// (an unstable combination on top).</summary>
     public static List<(Combination Combination, StabilityResult Result)> RunCombinations(Truss t, Materiaal fallback, AnalysisSettings s, JointType joints,
-        LoadSet set, IReadOnlyDictionary<Member, string>? labels = null)
+        LoadSet set, IReadOnlyDictionary<Member, string>? labels = null, Func<string, bool>? only = null)
     {
         labels ??= Naming.MemberLabels(t);
         try
         {
-            return set.Combinations(t, s.SafetyFactor, fallback, s).Where(c => c.Uls).AsParallel().AsOrdered()
+            return set.Combinations(t, s.SafetyFactor, fallback, s).Where(c => c.Uls && (only is null || only(c.Name))).AsParallel().AsOrdered()
                   .Select(c => (c, r: Run(LoadSet.Loaded(t, c), fallback, LoadSet.SettingsFor(s, c), joints, labels)))
-                  .OrderByDescending(x => x.r.Stable ? x.r.MaxUtil : double.PositiveInfinity).ToList();
+                  .Select(x => { x.r.Combination = x.c.Name; return x; })
+                  .ToList().OrderBy(x => x.r, WorstFirst).ToList();
         }
         catch (AggregateException ex) when (ex.InnerException is InvalidOperationException i) { throw new InvalidOperationException(i.Message, i); }
     }
+
+    /// <summary>Everything the design must stay stable under: with active load cases every strength combination (the test load is one
+    /// of them), worst first; otherwise only the loads of the model. <paramref name="only"/>: leave out combinations by name.</summary>
+    public static List<StabilityResult> RunAll(Truss t, Materiaal fallback, AnalysisSettings s, JointType joints, IReadOnlyDictionary<Member, string>? labels = null, Func<string, bool>? only = null)
+        => LoadSet.Of(t) is { HasCases: true } set ? RunCombinations(t, fallback, s, joints, set, labels, only).Select(x => x.Result).ToList()
+                                                   : new List<StabilityResult> { Run(t, fallback, s, joints, labels) };
+
+    /// <summary>The worst of <see cref="RunAll"/>.</summary>
+    public static StabilityResult RunWorst(Truss t, Materiaal fallback, AnalysisSettings s, JointType joints, IReadOnlyDictionary<Member, string>? labels = null)
+        => RunAll(t, fallback, s, joints, labels)[0];
 
     public static StabilityResult Run(Truss t, Materiaal fallback, AnalysisSettings s, JointType joints,
                                       IReadOnlyDictionary<Member, string>? labels = null)

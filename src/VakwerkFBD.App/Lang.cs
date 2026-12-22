@@ -150,6 +150,9 @@ public static class Lang
     // ------------------------------------------------------------------ patterns (texts with numbers / names)
     static readonly (Regex, string)[] Patronen =
     {
+        (new(@"^Other metal for stability: (.*)\.$"), "Ander metaal voor de stabiliteit: $1."),
+        (new(@"^Stability checked for every load combination; worst: (.*)\.$"), "Stabiliteit getoetst voor elke belastingcombinatie; slechtste: $1."),
+        (new(@"^Stability: worst load combination: (.*)$"), "Stabiliteit: slechtste belastingcombinatie: $1"),
         (new(@"^(\d+) member\(s\) optimized; the other (\d+) keep their profile\.$"), "$1 staaf/staven geoptimaliseerd; de andere $2 houden hun profiel."),
         (new(@"^Not optimized and not strong enough yet: (.*)\.$"), "Niet geoptimaliseerd en nog niet sterk genoeg: $1."),
         (new(@"^Stability needs (\d+) different profiles \(setting: (\d+)\)\.$"), "Voor de stabiliteit zijn $1 verschillende profielen nodig (instelling: $2)."),

@@ -223,15 +223,15 @@ public partial class MainWindow
     {
         if (res.Model.Members.Count > CheckReport.StabilityMaxMembers) return res;
         var joints = _stabJoints ?? _frameJoints;
+        if (_stabielAuto) return await Verstijf(res, mat, a, o, joints);      // checks first, and changes nothing when it passes
         StabilityResult st;
         Cursor = Cursors.Wait;
         _status.Text = Lang.T("Optimized; checking the stability of the whole truss ...");
-        try { st = await Task.Run(() => StabilityCheck.Run(res.Model.Clone(), mat, a, joints)); }
+        try { st = await Task.Run(() => StabilityCheck.RunWorst(res.Model.Clone(), mat, a, joints)); }
         catch (InvalidOperationException) { return res; }
         finally { Cursor = null; }
         if (st.Ok) return res;
 
-        if (_stabielAuto) return await Verstijf(res, mat, a, o, joints);
         string waarom = st.AlphaCr <= 1.0
             ? string.Format(CultureInfo.CurrentCulture, Lang.T("the truss buckles as a whole before the design load is reached (αcr = {0:0.00}, it must be above 1)"), st.AlphaCr)
             : string.Format(CultureInfo.CurrentCulture, Lang.T("the second-order check with the sway imperfection reaches {0:0} % (αcr = {1:0.00})"), st.MaxUtil * 100, st.AlphaCr);
@@ -250,10 +250,11 @@ public partial class MainWindow
     async Task<OptimizerResult> Verstijf(OptimizerResult res, Materiaal mat, AnalysisSettings a, OptimizerSettings o, VakwerkFBD.Core.Solver.JointType joints)
     {
         Cursor = Cursors.Wait;
-        _status.Text = Lang.T("Making the design stiffer ...");
+        _status.Text = Lang.T(_stabielAuto ? "Optimized; checking the stability of the whole truss ..." : "Making the design stiffer ...");
         try
         {
             var (nieuw, st2, n) = await Task.Run(() => Optimizer.Stabilize(res, mat, a, o, joints, trimRuns: 12));
+            if (n == 0 && st2.Ok) return nieuw;
             _stabMelding = st2.Ok
                 ? string.Format(CultureInfo.CurrentCulture, Lang.T("Stiffened: {0} profile change(s), +{1:0} g; stability check passes (αcr = {2:0.00})"), n, ((nieuw.Design?.TotalMass ?? 0) - (res.Design?.TotalMass ?? 0)) * 1000, st2.AlphaCr)
                 : string.Format(CultureInfo.CurrentCulture, Lang.T("Stiffened: {0} profile change(s), +{1:0} g; the stability check still does not pass (αcr = {2:0.00}): change the geometry or add bracing"), n, ((nieuw.Design?.TotalMass ?? 0) - (res.Design?.TotalMass ?? 0)) * 1000, st2.AlphaCr);
