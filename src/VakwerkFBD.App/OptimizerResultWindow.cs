@@ -10,7 +10,7 @@ namespace VakwerkFBD.App;
 /// were given the other metal (grouped, as chips) and the warnings. Replaces the long message box with a line per member.</summary>
 public sealed class OptimizerResultWindow : Window
 {
-    public OptimizerResultWindow(Window owner, OptimizerResult res, AnalysisSettings a, OptimizerSettings o, Action? snijplan)
+    public OptimizerResultWindow(Window owner, OptimizerResult res, AnalysisSettings a, OptimizerSettings o, Action? snijplan, StabilityResult? stab = null, int verstijfd = 0, double extraKg = 0)
     {
         Owner = owner;
         Title = Lang.T("Optimize: result");
@@ -27,7 +27,7 @@ public sealed class OptimizerResultWindow : Window
 
         var d = res.Design;
         var sp = new StackPanel { Margin = new Thickness(16, 14, 16, 8) };
-        bool ok = res.Warnings.Count == 0 && res.NoSolution.Count == 0 && res.FitsSheets && (d?.MaxUtil ?? 2) <= 1.0 + 1e-9;
+        bool ok = res.Warnings.Count == 0 && res.NoSolution.Count == 0 && res.FitsSheets && (d?.MaxUtil ?? 2) <= 1.0 + 1e-9 && stab is not { Ok: false };
 
         // header with a status badge
         var kop = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
@@ -84,6 +84,19 @@ public sealed class OptimizerResultWindow : Window
         if (res.Cost is double prijs)
             Regel(mat, Lang.T("Estimated cost"), string.Format(CultureInfo.CurrentCulture, Lang.T("€ {0:0.00} (profiles chosen on cost; prices under Report > Cost)"), prijs));
         sp.Children.Add(Blok(Lang.T("Material and sheets"), mat));
+
+        // stability of the whole truss (the worst load combination)
+        var sb = new StackPanel();
+        if (stab is null) Regel(sb, Lang.T("Result"), Lang.T("not checked; see Analysis > Stability"));
+        else
+        {
+            var u = Regel(sb, Lang.T("Result"), Lang.T(stab.Ok ? "passes" : "does NOT pass") + $"  ·  αcr = {stab.AlphaCr:0.00}" +
+                          (stab.Stable && stab.Critical is { } c ? "  ·  " + Lang.T("highest utilisation") + $" {stab.MaxUtil * 100:0} % ({c.Label})" : ""));
+            u.Foreground = stab.Ok ? Stijl.Goed : Stijl.Fout;
+            if (stab.Combination != "") Regel(sb, Lang.T("Worst combination"), Lang.T(stab.Combination));
+            if (verstijfd > 0) Regel(sb, Lang.T("Made stiffer"), string.Format(CultureInfo.CurrentCulture, Lang.T(verstijfd == 1 ? "1 member, {1:+0;-0;0} g" : "{0} members, {1:+0;-0;0} g"), verstijfd, extraKg * 1000));
+        }
+        sp.Children.Add(Blok(Lang.T("Stability"), sb));
 
         // members given the other metal, grouped
         foreach (var g in res.Moves.GroupBy(x => (x.ToAlu, x.ForSheets)))

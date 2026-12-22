@@ -199,7 +199,10 @@ public partial class MainWindow
                 finally { Cursor = null; }
             }
         }
+        _stabNaF6 = null;
+        double massaVoor = res.Design?.TotalMass ?? 0;
         res = await Stabiliseer(res, mat, a, o);
+        double extra = (res.Design?.TotalMass ?? 0) - massaVoor;
         Snapshot();
         _t.Profiles.Clear();
         foreach (var kv in res.Model.Profiles) _t.Profiles[kv.Key] = kv.Value;
@@ -213,7 +216,7 @@ public partial class MainWindow
         if (_stabMelding is not null) { _status.Text += "  ·  " + _stabMelding; _stabMelding = null; }
         // the window shows the design as it is now in the editor (same profiles; analysed with the current settings)
         if (d is not null) res.Design = d;
-        new OptimizerResultWindow(this, res, _as, o, ToonSnijplan).ShowDialog();
+        new OptimizerResultWindow(this, res, _as, o, ToonSnijplan, _stabNaF6, _stabWijzigingen, extra).ShowDialog();
     }
 
     /// <summary>After Optimize: every member is strong enough on its own, but the truss as a whole can still sway (αcr) or fail in
@@ -221,6 +224,7 @@ public partial class MainWindow
     /// (Optimizer.Stabilize). Large models (more than CheckReport.StabilityMaxMembers members) are left to the Stability window.</summary>
     async Task<OptimizerResult> Stabiliseer(OptimizerResult res, Materiaal mat, AnalysisSettings a, OptimizerSettings o)
     {
+        _stabWijzigingen = 0;
         if (res.Model.Members.Count > CheckReport.StabilityMaxMembers) return res;
         var joints = _stabJoints ?? _frameJoints;
         if (_stabielAuto) return await Verstijf(res, mat, a, o, joints);      // checks first, and changes nothing when it passes
@@ -230,6 +234,7 @@ public partial class MainWindow
         try { st = await Task.Run(() => StabilityCheck.RunWorst(res.Model.Clone(), mat, a, joints)); }
         catch (InvalidOperationException) { return res; }
         finally { Cursor = null; }
+        _stabNaF6 = st;
         if (st.Ok) return res;
 
         string waarom = st.AlphaCr <= 1.0
@@ -254,6 +259,7 @@ public partial class MainWindow
         try
         {
             var (nieuw, st2, n) = await Task.Run(() => Optimizer.Stabilize(res, mat, a, o, joints, trimRuns: 12));
+            (_stabNaF6, _stabWijzigingen) = (st2, n);
             if (n == 0 && st2.Ok) return nieuw;
             _stabMelding = st2.Ok
                 ? string.Format(CultureInfo.CurrentCulture, Lang.T("Stiffened: {0} profile change(s), +{1:0} g; stability check passes (αcr = {2:0.00})"), n, ((nieuw.Design?.TotalMass ?? 0) - (res.Design?.TotalMass ?? 0)) * 1000, st2.AlphaCr)
@@ -265,6 +271,10 @@ public partial class MainWindow
     }
 
     string? _stabMelding;
+
+    /// <summary>Stability of the design that F6 gives (worst load combination; null = not checked) and the number of members made stiffer.</summary>
+    StabilityResult? _stabNaF6;
+    int _stabWijzigingen;
 
     void DlgProfielToewijzen(Member? alleen)
     {

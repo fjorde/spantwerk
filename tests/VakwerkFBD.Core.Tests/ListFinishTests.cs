@@ -181,6 +181,9 @@ public class ListFinishTests
         Assert.True(n > 0);
         Assert.True(st.Ok);
         Assert.True(r.Valid);
-        Assert.True(StabilityCheck.RunAll(r.Model, Optimizer.Steel, a, JointType.SemiRigid).TrueForAll(x => x.Ok));
+        var na = StabilityCheck.RunAll(r.Model, Optimizer.Steel, a, JointType.SemiRigid);
+        Assert.True(na.TrueForAll(x => x.Ok));
+        Assert.Equal(na[0].Combination, st.Combination);                                            // F6 reports the worst of all, as the check overview does
+        Assert.Equal(na[0].MaxUtil, st.MaxUtil, 6);
     }
 }

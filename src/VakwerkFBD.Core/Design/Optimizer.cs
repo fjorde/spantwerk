@@ -848,11 +848,16 @@ public static class Optimizer
         {
             var (voor, stVoor) = (new Dictionary<Member, string>(work.Profiles), st);
             st = Trim(work, r.Model, fallback, a, aa, o, joints, cands, groep, st, trimRuns, ct, let.Contains);
-            if (!ReferenceEquals(st, stVoor) && Rest(work).Any(s => !s.Ok))
+            if (!ReferenceEquals(st, stVoor))
             {
-                // a combination that was not watched fails now: back to the design before trimming
-                foreach (var kv in voor) work.Profiles[kv.Key] = kv.Value;
-                st = stVoor;
+                var rest = Rest(work);
+                if (rest.Any(s => !s.Ok))
+                {
+                    // a combination that was not watched fails now: back to the design before trimming
+                    foreach (var kv in voor) work.Profiles[kv.Key] = kv.Value;
+                    st = stVoor;
+                }
+                else st = rest.Append(st).OrderBy(s => s, StabilityCheck.WorstFirst).First();      // the worst of all combinations
             }
         }
         if (changes > 0) changes = work.Members.Count(m => work.Profiles.TryGetValue(m, out var x) && (!r.Model.Profiles.TryGetValue(m, out var y) || x != y));
