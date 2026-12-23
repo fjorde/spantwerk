@@ -1,6 +1,6 @@
 ![Spantwerk](assets/banner.png)
 
-# Spantwerk 4.1 - vakwerken ontwerpen, berekenen en bouwen
+# Spantwerk 4.4 - vakwerken ontwerpen, berekenen en bouwen
 
 **Spantwerk** is de nieuwe C#-versie (.NET 8, WPF) van VakwerkFBD. Tekenen gaat via de grafische kaart (WPF / Direct3D),
 rekenen in gecompileerde code. Projectbestanden (.vwp) zijn uitwisselbaar met de Python-versie VakwerkFBD 3.3.
@@ -19,7 +19,8 @@ rekenen in gecompileerde code. Projectbestanden (.vwp) zijn uitwisselbaar met de
 | 2D naar 3D (spanten met gordingen en windverband) | getest tegen Python |
 | Opslaan als SolidWorks: STEP met de profielen als volumes (buis met echte cilinders) + macro met hartlijnen | getest tegen Python |
 | **Toetsoverzicht** in een eigen venster (Berekenen > Checks): staven, staafeinden, verlengingen, knoopplaten, knoopbouten, doorbuiging met boutspeling, stabiliteit en werkplaats (boutbreedte, staaflengte); tabel kopiëren naar Excel | |
-| **Stabiliteit**: knikvormen en αcr, tweede orde met imperfectie; F6 maakt het hele spant zelf stabiel en daarna weer zo licht mogelijk; ook per belastingcombinatie te bekijken | |
+| **Stabiliteit**: knikvormen en αcr, tweede orde met imperfectie; F6 maakt het hele spant zelf stabiel en daarna weer zo licht mogelijk; met lastgevallen telt de slechtste belastingcombinatie, ook in het toetsoverzicht en het rekenverslag | getest |
+| **Uitleg per invoerveld** (vraagteken naast het veld), in het Nederlands en Engels | |
 | **Testdag** (bezwijklast als bandbreedte over 200 gebouwde exemplaren, doorbuiging met boutspeling, eisen), **handberekening** per staaf met **Ritter-controle**, **eigenfrequenties**; testresultaat en eigen trekproeven invoeren en vergelijken met de voorspelling | |
 | **Rekenverslag** (webpagina met tekening, reacties, krachten, profielen, toetsoverzicht, handberekening, Ritter, eigenfrequenties, stabiliteit, eisen; afdrukken als PDF) en **stuklijst** (CSV) | |
 | **Lastgevallen** (Berekenen > Load cases): sneeuw, wind, gewas, onderhoud, blijvend, met knooplasten per geval en een voorinstelling voor kassen; ook voor de generator en in de raamwerkanalyse en stabiliteit; ook een **rijdende puntlast** over de onder- of bovenrand (slechtste stand) en **aardbeving** als vervangende horizontale kracht; combinaties volgens EN 1990 | getest |
@@ -31,17 +32,22 @@ rekenen in gecompileerde code. Projectbestanden (.vwp) zijn uitwisselbaar met de
 | **Bouwen in SolidWorks** (Rapport > Build in SolidWorks): gebout model met hoeken, bouten en mates, controles, stuklijst en werkplaatstekeningen; alleen op een pc met SolidWorks | |
 | **Leren**, een eigen onderdeel (tabblad Leren en een blok op het startscherm): lesstof "Zo wordt er gerekend" in hoofdstukken met voorbeelden uit je eigen ontwerp, de handberekening, **oefenen** (oplegreacties, staafkrachten, trek of druk, spanning, knik; met hints en uitwerking), een **oefentoets** van tien vragen zonder hints met cijfer en nakijken, een **rondleiding** in tien stappen en **veelgestelde vragen** met zoekvak | getest (oefenopgaven tegen de rekenkern) |
 | Lint met tabbladen Vakwerk / Berekenen / Beeld / Rapport, eigenschappenpaneel, ongedaan maken | |
-| Logo, programmapictogram en installer (Inno Setup) | |
+| Installer zonder beheerdersrechten, met automatische updates via GitHub Releases | |
 
 ## Overgezet uit de Python-versie
 
 Alles uit VakwerkFBD 3.3 zit nu in Spantwerk (zelfde .vwp-bestanden): testdagvoorspelling, robuustheid en simulatielab op alle kernen, knipplan en staal/alu-verdeling, lastgevallen (EN 1990), eigen gewicht, eigenfrequenties, raamwerkanalyse (N + M), handberekening per staaf, Ritter-controle, logische namen, rekenverslag (afdrukken als PDF), werktekeningen via Build in SolidWorks en als A3 zonder SolidWorks, assemblagehandleiding en meetplan, testresultaat en eigen trekproef, lesstof, oefenen, de oefentoets en de rondleiding.
 
-## Bouwen en installeren
+## Installeren
+
+Download `Spantwerk_Setup_*.exe` van de [laatste release](https://github.com/fjorde/spantwerk/releases/latest) en dubbelklik (Windows 10 of 11, 64-bit).
+De release kan achterlopen op de code in `main`; de nieuwste code bouw je zelf, zie hieronder.
+
+## Zelf bouwen
 
 1. Dubbelklik `bouwen.bat`. Ontbreekt de .NET 8 SDK, dan biedt hij aan die te installeren (winget).
-2. Hij draait de tests (de C#-uitkomsten tegen die van de Python-versie), maakt `publish\Spantwerk.exe`
-   en, als Inno Setup 6 er is, ook de installer `publish\Spantwerk_Setup_4.1.0.exe` (Inno Setup wordt ook aangeboden).
+2. Hij draait de tests (de C#-uitkomsten tegen die van de Python-versie), maakt het losse programma
+   `publish\Spantwerk_4.4.0\Spantwerk.exe` en de installer `publish\Spantwerk_Setup_4.4.0.exe`.
 3. Of open `VakwerkFBD.sln` in Visual Studio 2022 en start **VakwerkFBD.App**.
 
 ## Bediening
@@ -64,10 +70,11 @@ Alles uit VakwerkFBD 3.3 zit nu in Spantwerk (zelfde .vwp-bestanden): testdagvoo
 ```
 VakwerkFBD.sln
 assets/                     logo, pictogram (.ico), installer-afbeeldingen  (python tools/maak_logo.py)
-installer/Spantwerk.iss     Inno Setup-script
+installer/                  README en licentie van de installer (de installer zelf zit in Spantwerk.exe: src/VakwerkFBD.App/Installer.cs)
 src/VakwerkFBD.Core/        rekenkern: Model, Solver, IO (vwp, STEP), Project (eisen, sjablonen), Sterkte (materialen, profielen, toets)
 src/VakwerkFBD.App/         Windows-programma (WPF): MainWindow (+ .Fase2), TrussCanvas2D, View3D, Stijl, InvoerVenster
 docs/REKENMODEL.md          het volledige rekenmodel: theorie, formules, normartikelen en grenzen
+docs/RELEASE.md             een nieuwe versie uitbrengen
 tests/VakwerkFBD.Core.Tests/  xUnit-tests + Referentie/ (uitkomsten van de Python-versie)
 tools/maak_referentie.py    referenties opnieuw maken met de Python-versie
 ```
